@@ -37,7 +37,9 @@ An experimental [XIAO native 16 kHz player](docs/xiao-qualification.md#native-16
 is also available for PCM5102A. Both SynthDef and RNBO passed clean listening
 on XIAO-3eeb84 at 44.1 and 16 kHz, at 20% volume. The separate two-app pairing
 tools preserve settings/storage and block automatic routing during mixed-rate
-updates. Standard XIAO/AMOLED builds remain 44.1 kHz.
+updates. Standard XIAO/AMOLED builds remain 44.1 kHz. A separate
+[AMOLED 16 kHz player](docs/amoled-native16.md) retains the display/touch controls
+and provides a 16 ms block budget for suitable larger patches.
 Use `profile xiao-16000-256-v1` in the Max helper, or choose **XIAO ESP32-S3 ·
 16 kHz / 256** in Studio, to build matching native-16k packages. Reload an
 already open Max helper after updating its scripts.

@@ -967,3 +967,19 @@ test('native16 firmware choice stages XIAO at its actual rate without flashing',
   await app.get('refresh-firmware').fire('click');
   assert.match(app.get('firmware-catalogue-status').textContent,/not accepted/);
 });
+
+
+test('AMOLED native16 profile retains its board, startup volume and independent firmware choice',async()=>{
+  const app=await openStudio();await app.readyArtifact();
+  app.get('audio-profile').value='amoled-16000-256-v1';await app.get('audio-profile').fire('change');
+  await app.get('compile').fire('click');
+  const settings=app.calls.findLast(c=>c.path==='/api/build').body;
+  assert.equal(settings.board,'amoled');assert.equal(settings.profile,'amoled-16000-256-v1');assert.equal(settings.initial_volume,50);
+  await app.runTimer(850);
+  assert.match(app.get('profile-help').textContent,/16 kHz.*touchscreen/);
+  app.backend.firmwareOptions.push({id:'amoled-16000',board:'amoled',name:'Waveshare AMOLED 1.8 V2 · 16 kHz / 256',sample_rate:16000,available:true,sha256:'c'.repeat(64),firmware_elf_sha256:'d'.repeat(64),features:['USB','Wi-Fi','Patch-area touch']});
+  await app.get('task-update').fire('click');await app.get('refresh-firmware').fire('click');
+  app.get('firmware-choice').value='amoled-16000';await app.get('firmware-choice').fire('change');
+  assert.match(app.get('firmware-status').textContent,/AMOLED.*16 kHz.*Patch-area touch/s);
+  assert.equal(app.calls.some(c=>c.path==='/api/firmware/upload'),false);
+});

@@ -6,7 +6,7 @@
       100,
       80,
       850,
-      560
+      620
     ],
     "boxes": [
       {
@@ -2178,6 +2178,19 @@
             24
           ]
         }
+      },
+      {
+        "box": {
+          "id": "amoled-native16",
+          "maxclass": "message",
+          "text": "profile amoled-16000-256-v1",
+          "patching_rect": [
+            30,
+            485,
+            330,
+            24
+          ]
+        }
       }
     ],
     "lines": [
@@ -2245,6 +2258,18 @@
         "patchline": {
           "source": [
             "upload-example-3",
+            0
+          ],
+          "destination": [
+            "builder",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "amoled-native16",
             0
           ],
           "destination": [

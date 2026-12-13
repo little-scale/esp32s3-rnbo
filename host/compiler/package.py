@@ -106,6 +106,8 @@ def strict_json(raw):
 def create(elf, metadata, role, arena_bytes, *, sample_rate=44100, block_frames=256):
     profile=for_audio(sample_rate,block_frames)
     metadata_checked(metadata)
+    if ('physical_inputs' in metadata and sample_rate!=44100) or ('touchscreen_inputs' in metadata and sample_rate not in (16000,44100)):
+        raise ValueError('Board controls and audio profile disagree')
     if role not in ROLES or type(arena_bytes) is not int or not 4096 <= arena_bytes <= 4194304:
         raise ValueError('Package role/arena is outside the v1 contract')
     inspection = inspect_module(elf, allowed_imports=set())
@@ -139,8 +141,8 @@ def parse(raw):
     metadata = metadata_checked(strict_json(meta_raw))
     if metadata.get('audio_profile',profile['id']) != profile['id']:
         raise ValueError('Package metadata and header audio profile disagree')
-    if rate!=44100 and ('physical_inputs' in metadata or 'touchscreen_inputs' in metadata):
-        raise ValueError('Legacy board controls cannot target Voice PE')
+    if ('physical_inputs' in metadata and rate!=44100) or ('touchscreen_inputs' in metadata and rate not in (16000,44100)):
+        raise ValueError('Board controls and audio profile disagree')
     if version != (5 if 'voice_pe_leds' in metadata else 4 if 'voice_pe_inputs' in metadata else 3 if 'touchscreen_inputs' in metadata else 2 if 'physical_inputs' in metadata else 1):
         raise ValueError('Touchscreen packages require envelope v3; pin inputs v2; ordinary packages v1')
     if version in (4,5) and rate==44100:

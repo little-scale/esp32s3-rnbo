@@ -1,0 +1,289 @@
+{
+  "format": "rnbo-amoled-native16-v1",
+  "date": "2026-12-14",
+  "base_commit": "c25139d",
+  "selection_profile": "amoled-16000-256-v1",
+  "package_abi_profile": "voice-pe-16000-256-v1",
+  "firmware_choice": "amoled-16000",
+  "board": "amoled",
+  "sample_rate": 16000,
+  "block_frames": 256,
+  "block_budget_ms": 16,
+  "hardware_uploaded": false,
+  "hardware_qualified": false,
+  "firmware": {
+    "path": "build/dist/amoled-native16-player-firmware.zip",
+    "bytes": 882427,
+    "sha256": "60c214863651013b75cbb8ad8a1c7d0c926a9f60baee82ab2cc526319687cf89",
+    "firmware_elf_sha256": "4837fc828f2e3d937fc9728869eec58b411e9e1cf310cfd41d1b1e0a1e0de6b1",
+    "board_flash_bytes": 16777216,
+    "application_offset": 65536,
+    "mono_es8311": true,
+    "mclk_hz": 4096000,
+    "mclk_ratio": 256,
+    "codec_table_scope": "Pinned esp_codec_dev ES8311 coefficient table includes 4096000 Hz / 16000 Hz; board clocks and audio remain unmeasured"
+  },
+  "builds": [
+    {
+      "report": "build/firmware-amoled-player-native16/build-report.json",
+      "report_sha256": "fa8a400fa0eda1c5ee6d1f53f2ead4153fe75c40ea2fce1b34cf9d85538dc7b6",
+      "board": "amoled",
+      "sample_rate": 16000,
+      "block_frames": 256,
+      "sink_channels": 1,
+      "artifacts": {
+        "build/firmware-amoled-player-native16/rnbo_s3_amoled.elf": {
+          "bytes": 15744564,
+          "sha256": "4837fc828f2e3d937fc9728869eec58b411e9e1cf310cfd41d1b1e0a1e0de6b1"
+        },
+        "build/firmware-amoled-player-native16/rnbo_s3_amoled.bin": {
+          "bytes": 1308064,
+          "sha256": "baaa9a261ecd1712bcb2918f4631df1648564e2043ae1987d870e337ba68d164"
+        },
+        "build/firmware-amoled-player-native16/partition_table/partition-table.bin": {
+          "bytes": 3072,
+          "sha256": "3d6618f869e029b89931eedaa807f28e696aeb86aacb08ae8a418ca6c846fa7f"
+        }
+      },
+      "sources_current": true
+    },
+    {
+      "report": "build/firmware-amoled-player/build-report.json",
+      "report_sha256": "fa36a207a8af80bc811b93b224424dba5d8ebd587452938bd91452db24e73eaa",
+      "board": "amoled",
+      "sample_rate": 44100,
+      "block_frames": 256,
+      "sink_channels": 1,
+      "artifacts": {
+        "build/firmware-amoled-player/rnbo_s3_amoled.elf": {
+          "bytes": 15743532,
+          "sha256": "08040953b934e0422955eef17e42486a05457ec133ebb7035e4244d60e14d061"
+        },
+        "build/firmware-amoled-player/rnbo_s3_amoled.bin": {
+          "bytes": 1307824,
+          "sha256": "976c07440285a2bb57c010d2e549f6fa035d58a38f8907a013d5a02ca1088a0b"
+        },
+        "build/firmware-amoled-player/partition_table/partition-table.bin": {
+          "bytes": 3072,
+          "sha256": "3d6618f869e029b89931eedaa807f28e696aeb86aacb08ae8a418ca6c846fa7f"
+        }
+      },
+      "sources_current": true
+    },
+    {
+      "report": "build/firmware-xiao-player/build-report.json",
+      "report_sha256": "1bb9677deb30c084fdb098181fa289a85c7a2271e38f3e59876308d278c1deb8",
+      "board": "xiao",
+      "sample_rate": 44100,
+      "block_frames": 256,
+      "sink_channels": 2,
+      "artifacts": {
+        "build/firmware-xiao-player/rnbo_s3_xiao.elf": {
+          "bytes": 11404120,
+          "sha256": "079ae80015ed5e8b8fac696d72e61bdee994e034746f2fe3a865144c454a7f98"
+        },
+        "build/firmware-xiao-player/rnbo_s3_xiao.bin": {
+          "bytes": 977712,
+          "sha256": "c6219398956ba5349677e8e2f869a9888be74ec611e342189940fff641fd2571"
+        },
+        "build/firmware-xiao-player/partition_table/partition-table.bin": {
+          "bytes": 3072,
+          "sha256": "77534a67bc8a38ec085b2bdfd1a3c6ba1c1569a74c70ac0e34b43e9896dcbb08"
+        }
+      },
+      "sources_current": true
+    },
+    {
+      "report": "build/firmware-xiao-player-dual-native16/build-report.json",
+      "report_sha256": "72f043bd3ea0ba34b043bf56f18709ddc5221d23dfa1447a2dfc65bc6a1e5d34",
+      "board": "xiao",
+      "sample_rate": 16000,
+      "block_frames": 256,
+      "sink_channels": 2,
+      "artifacts": {
+        "build/firmware-xiao-player-dual-native16/rnbo_s3_xiao.elf": {
+          "bytes": 11405224,
+          "sha256": "1092e1b74312cab1316dfc29fa43e4750491f0f92036e772e9f726c2b9fcb5c3"
+        },
+        "build/firmware-xiao-player-dual-native16/rnbo_s3_xiao.bin": {
+          "bytes": 977968,
+          "sha256": "34396ef6ea709ffc16d4c207394628c21f4af17e481a71066c89cbb876d8ea85"
+        },
+        "build/firmware-xiao-player-dual-native16/partition_table/partition-table.bin": {
+          "bytes": 3072,
+          "sha256": "77534a67bc8a38ec085b2bdfd1a3c6ba1c1569a74c70ac0e34b43e9896dcbb08"
+        }
+      },
+      "sources_current": true
+    },
+    {
+      "report": "build/firmware-voice-pe-player-16000/build-report.json",
+      "report_sha256": "abba1f27ddae802786981453bcad15051010bece881b536048a321e3707bece3",
+      "board": "voice-pe",
+      "sample_rate": 16000,
+      "block_frames": 256,
+      "sink_channels": 2,
+      "artifacts": {
+        "build/firmware-voice-pe-player-16000/rnbo_s3_voice-pe.elf": {
+          "bytes": 12004160,
+          "sha256": "0ab3b8cf7c379f555e99a09e7fc08a2c840534206523e99e56df8ff0ef5595d9"
+        },
+        "build/firmware-voice-pe-player-16000/rnbo_s3_voice-pe.bin": {
+          "bytes": 1025488,
+          "sha256": "4243f715970e48dd5c7040a3115cea2b16ac41f3d6ae595275f46bc5981b10ea"
+        },
+        "build/firmware-voice-pe-player-16000/partition_table/partition-table.bin": {
+          "bytes": 3072,
+          "sha256": "0d5d89ae855e72583296b72205054e80e81b694216c1e04b3a31cf6fdfdba782"
+        }
+      },
+      "sources_current": true
+    },
+    {
+      "report": "build/firmware-voice-pe-player-48000/build-report.json",
+      "report_sha256": "6ed59026ba4d73ece9e6ef92a581fa0a7c7fe98c534de94fb72d36f1d4b676a5",
+      "board": "voice-pe",
+      "sample_rate": 48000,
+      "block_frames": 256,
+      "sink_channels": 2,
+      "artifacts": {
+        "build/firmware-voice-pe-player-48000/rnbo_s3_voice-pe.elf": {
+          "bytes": 12004200,
+          "sha256": "568d6c42bd5ad74fa0bf440e269eb9f82dbc997e3aa2e71c908c8f57670ebb6d"
+        },
+        "build/firmware-voice-pe-player-48000/rnbo_s3_voice-pe.bin": {
+          "bytes": 1025488,
+          "sha256": "6d0639a8a3485ec30931c12bacdd8e1b77a94de64f98e3eb24e553acf5e8801f"
+        },
+        "build/firmware-voice-pe-player-48000/partition_table/partition-table.bin": {
+          "bytes": 3072,
+          "sha256": "0d5d89ae855e72583296b72205054e80e81b694216c1e04b3a31cf6fdfdba782"
+        }
+      },
+      "sources_current": true
+    }
+  ],
+  "integration": {
+    "job_id": "1e0ca0d6096d457ca428ea2a21177a60",
+    "board": "amoled",
+    "sample_rate": 16000,
+    "block_frames": 256,
+    "profile": "voice-pe-16000-256-v1",
+    "touchscreen_inputs": {
+      "area": "patch",
+      "bindings": [
+        {
+          "axis": "x",
+          "deadband": 0.002,
+          "invert": false,
+          "parameter_id": "frequency"
+        }
+      ],
+      "board": "amoled",
+      "version": 1
+    },
+    "package_bytes": 47744,
+    "package_sha256": "5e0d8d0b2769a83e58bb8dc20f6f7770ed2b27c0b65cf709670ab599c92f9b9f",
+    "export_config": {
+      "fixedsamplerate": 16000,
+      "fixedblocksize": 256
+    },
+    "uploaded": false,
+    "scope": "Actual updated Node helper through Studio; existing genuine Max native16 code with test-authored touchscreen metadata; no new live Max export or hardware upload"
+  },
+  "max_library": {
+    "location": "~/Documents/Max 9/Library/esp32s3-rnbo",
+    "backup": "build/private/max-library-backups/amoled-native16-20261214-4e52e301",
+    "files_sha256": {
+      "rnbo-studio.js": "7186f1717124cde0e218d47a7ef4501298e8fe244b9737f82a177ebc07bd6758",
+      "rnbo-studio-client.js": "c6fc3453478753f98e70866963ba150fadbaf4eb220f014db16bb82b366c7d5b",
+      "embedded-sine.maxpat": "93b16b68e6a2ae13e275da53e0a8c43564b947f0b8e6b8d59ed923da7e855232",
+      "amoled-touchscreen.maxpat": "8349893c5f3387f1a341ab037d89c7b403f47629ca42f378cd77d332c8526e83",
+      "rnbo.studio.maxhelp": "5567760e406d7523f132e0e053dc7575497ec05deb03cf6005cb28e93b0a78cb",
+      "rnbo.instrument.maxhelp": "97792102205ae91b590f79a9364d298418b8970b1f0ad0c8f08c6a38896cf58e",
+      "readme.md": "0895d32356ba3b2fbc466f24716f3d9dc8a52a54b06bd029115d0337c8e14651"
+    },
+    "running_instances_need_reopen": true
+  },
+  "max_zip": {
+    "path": "build/dist/esp32s3-rnbo-max.zip",
+    "sha256": "9f6d365f582172310a15cc39279818753bfb727d5598fc8b28e4a8b11d4b1121"
+  },
+  "browser": {
+    "preview": "evidence/amoled-native16-studio.jpg",
+    "sha256": "fc0bc9e884065890f62053924af33922d09814e5c930255c2a47e14c5041a4c7",
+    "profile_selected": true,
+    "firmware_selected": true,
+    "flash_clicked": false
+  },
+  "tests": [
+    {
+      "suite": "studio",
+      "count": 170,
+      "result": "pass",
+      "log_sha256": "c97be543128edae6de47de913b541e4d839c50f7fdd88dc98f9e1bbf4a0e9446"
+    },
+    {
+      "suite": "max_and_studio_js",
+      "count": 69,
+      "result": "pass",
+      "log_sha256": "b62a7d4ddda9be5bbe3a28dab906a803462efeb8cee83ebea075762bdb690888"
+    },
+    {
+      "suite": "max_package",
+      "count": 2,
+      "result": "pass",
+      "log_sha256": "41919cc1849a5baca889b145de1b4eb93cc6286c4e6b996e80ebf7981eee9f1c"
+    },
+    {
+      "suite": "profile_contracts",
+      "count": 6,
+      "result": "pass",
+      "log_sha256": "dd202973170f06513e2dfc20d472d54babc2ac9fefbcceab99e7ec83067039b7"
+    },
+    {
+      "suite": "touchscreen_packages",
+      "count": 4,
+      "result": "pass",
+      "log_sha256": "feabb4add9e2ca3374e538560634d1ec97dc4f4ce89aab12f3d726e36ea9b2f6"
+    },
+    {
+      "suite": "package_contracts",
+      "count": 8,
+      "result": "pass",
+      "log_sha256": "133449d6f429f0588126e0403937f271f33f90517460d5c4b39d69c2eeda0f25"
+    },
+    {
+      "suite": "C_store_legacy",
+      "count": 7,
+      "result": "pass",
+      "log_sha256": "b3b2ea6f18d68b80b8aa7b8fbd1e90c95e9ed6b8270ef258a45eee2ab0f3a34a"
+    },
+    {
+      "suite": "native16_C_store_and_Max_prepare",
+      "count": 2,
+      "result": "pass",
+      "log_sha256": "b12aca9d317683589c75b9801cc8b359f0722c32001df90458a1d1619ab4dd61"
+    }
+  ],
+  "sources_sha256": {
+    "host/profiles.py": "95245b7ae7e63598d6e3994dd6c62e36879040be3bbc23454ffdd2ff8d986c37",
+    "host/deployment_profiles.py": "ab443a59a019b8fc771895e02ef946e6617ffb55b249fe09776b2ac938128953",
+    "host/studio/firmware.py": "488cb198a61247682ae728712b0d5d6363ec4e50fe8e4d62d09bcb81e7a2a8b6",
+    "host/studio/device.py": "0955afa7a85d27b91ce266829e5ab0ad5c78d487a19e2270947f09a993cd56d2",
+    "host/studio/web/app.js": "0566f773996990129dc66fc257998af9ce30488484eb76c0ed6e7dadd43abf00",
+    "host/max/rnbo-studio.js": "7186f1717124cde0e218d47a7ef4501298e8fe244b9737f82a177ebc07bd6758",
+    "host/max/rnbo-studio-client.js": "c6fc3453478753f98e70866963ba150fadbaf4eb220f014db16bb82b366c7d5b",
+    "firmware/components/board_audio/board_audio.c": "46cbb447d78cb1ead0abfb28b303606e286b80a64cc4421308e0bc02ac95a352",
+    "firmware/components/board_display/board_display.c": "8616e23c1e1be2a7e5ca31339984c46a012fa2511ee7d9e781dcb4fa99c66186",
+    "firmware/components/player_store/player_store.c": "a16d8f468f95797535c974ed3e1e05c9e288ded4c412d83091f21ab3391fff68",
+    "tools/build_firmware.py": "7c4b2cd925a6c5fd721ee154e3348df5e1b427a93066a7687d22e31bdf8af42e"
+  },
+  "limits": [
+    "AMOLED native16 hardware audio, clocks, display/touch, OSC/web, Wi-Fi under load and reboot persistence remain pending",
+    "No measured CPU or memory improvement; 2.75625x callback budget is a sample-rate calculation",
+    "The integration reuses genuine Max 16k code with test-authored touch metadata; no new live Max export was performed",
+    "Advanced source-build panel retains its standard 44.1k default; use the explicit current firmware entry or standalone ZIP",
+    "Ordinary factory-layout firmware does not update commissioned dual-runtime layouts"
+  ]
+}

@@ -596,8 +596,8 @@ def prepare(export_dir: Path, output_dir: Path, class_name: str, role: str,
             raise ValueError("Board-specific input plans cannot share a package")
         if voice_pe_inputs and rate not in (16000,48000):
             raise ValueError('Voice PE inputs require a Voice PE audio profile')
-        if rate!=44100 and (physical_inputs or touchscreen_inputs):
-            raise ValueError('Legacy board controls cannot use Voice PE profiles')
+        if (physical_inputs and rate!=44100) or (touchscreen_inputs and rate not in (16000,44100)):
+            raise ValueError('Physical pin inputs require 44.1 kHz; AMOLED touchscreen inputs require 44.1 or 16 kHz')
     except ValueError as exc:
         raise ExportError(str(exc)) from exc
     raw_hashes = {name: digest(data) for name, data in sorted(files.items())}

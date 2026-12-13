@@ -84,6 +84,14 @@ class PlayerTests(unittest.TestCase):
         self.assertEqual(result['device']['rate'],16000)
         self.assertTrue(any(c.startswith('player-begin') for c in self.player.commands))
 
+    def test_amoled_native16_requires_matching_package_and_retains_touchscreen_admission(self):
+        self.player.board=d.BOARDS['amoled'][0];self.player.rate=16000;self.player.touchscreen_version=1
+        with self.assertRaisesRegex(d.DeviceError,'rates differ'):self.upload()
+        self.assertFalse(any(c.startswith('player-begin') for c in self.player.commands))
+        self.package['sample_rate']=16000
+        self.package['metadata'].update(audio_profile='voice-pe-16000-256-v1',touchscreen_inputs={'version':1,'board':'amoled','area':'patch','bindings':[{'parameter_id':'p'}]})
+        result=self.upload();self.assertEqual(result['device']['rate'],16000);self.assertEqual(result['device']['board'],'amoled')
+
     def test_voice_pe_wrong_rate_and_unqualified_clocks_never_stage_package(self):
         self.player.board='Home Assistant Voice PE';self.player.rate=16000
         with self.assertRaisesRegex(d.DeviceError,'rates differ'):self.upload()

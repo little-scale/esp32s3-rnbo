@@ -22,6 +22,7 @@ HASH = re.compile(r'[0-9a-f]{64}')
 ROOT = Path(__file__).resolve().parents[2]
 CURRENT_BUILDS = {board: ROOT / 'build' / ('firmware-' + board + '-player') for board in FLASH_BYTES}
 CURRENT_BUILDS['xiao-16000'] = ROOT / 'build/firmware-xiao-player-dual-native16'
+CURRENT_BUILDS['amoled-16000'] = ROOT / 'build/firmware-amoled-player-native16'
 BOARD_NAMES = {'xiao': 'XIAO ESP32-S3', 'amoled': 'Waveshare AMOLED 1.8 V2'}
 
 
@@ -54,7 +55,7 @@ def metadata(raw):
             or any(type(value[k]) is not int or value[k] != n for k, n in
                    [('block_frames', 256), ('player_api_version', 1)])
             or type(value.get('sample_rate')) is not int or value['sample_rate'] not in (16000,44100)
-            or value['sample_rate']==16000 and (value['board']!='xiao' or value.get('audio_profile')!='voice-pe-16000-256-v1')
+            or value['sample_rate']==16000 and (value['board'] not in ('xiao','amoled') or value.get('audio_profile')!='voice-pe-16000-256-v1')
             or 'audio_profile' in value and value['audio_profile'] != ('voice-pe-16000-256-v1' if value['sample_rate']==16000 else 'esp32s3-44100-256-v1')
             or not isinstance(value['firmware_elf_sha256'], str)
             or not HASH.fullmatch(value['firmware_elf_sha256'])
@@ -183,7 +184,7 @@ def create(build, board):
     if report.get('player') is not True or report.get('player_api_version') != 1:
         raise ValueError('Build a supported RNBO player before bundling firmware')
     rate=report.get('sample_rate')
-    if (type(rate) is not int or rate not in ((16000,44100) if board=='xiao' else (44100,))
+    if (type(rate) is not int or rate not in (16000,44100)
             or rate==16000 and report.get('profile')!='voice-pe-16000-256-v1'):
         raise ValueError('Build a matching, explicitly identified board/sample-rate profile')
     if report.get('integration_files_sha256') != source_inventory():
@@ -218,14 +219,14 @@ def create(build, board):
 def current_bundle(identity):
     if type(identity) is not str or identity not in CURRENT_BUILDS:
         raise ValueError('Choose a current XIAO or AMOLED player')
-    board='xiao' if identity=='xiao-16000' else identity
+    board=identity.removesuffix('-16000')
     directory = CURRENT_BUILDS[identity]
     raw = create(directory, board)
     _, value = unpack(raw)
     if value['usb_midi_host']:
         raise ValueError('Rebuild the normal USB player; experimental USB-host firmware is not a current default')
     built = datetime.fromtimestamp((directory / 'build-report.json').stat().st_mtime, timezone.utc).isoformat()
-    expected_rate=16000 if identity=='xiao-16000' else 44100
+    expected_rate=16000 if identity.endswith('-16000') else 44100
     if value['sample_rate']!=expected_rate:raise ValueError('Rebuild the current player at the rate named in its firmware choice')
     features=['USB','Wi-Fi'] + (['Patch-area touch'] if board=='amoled' else [])
     if 'player_remote' in json.loads((directory/'build-report.json').read_text()).get('components',[]):
@@ -239,12 +240,12 @@ def current_bundle(identity):
 def current_options():
     rows = []
     for identity in CURRENT_BUILDS:
-        board='xiao' if identity=='xiao-16000' else identity
+        board=identity.removesuffix('-16000')
         try:
             _, row = current_bundle(identity)
         except (ValueError, OSError, RuntimeError, KeyError) as error:
             reason = str(error) if isinstance(error, (ValueError, RuntimeError)) else 'Build the current player on this computer first'
-            rate=16000 if identity=='xiao-16000' else 44100
+            rate=16000 if identity.endswith('-16000') else 44100
             row = dict(id=identity, board=board, name=BOARD_NAMES[board]+(' · 16 kHz / 256' if rate==16000 else ' · 44.1 kHz / 256'),sample_rate=rate,block_frames=256,available=False, reason=reason[:400])
         rows.append(row)
     return rows

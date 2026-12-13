@@ -197,3 +197,17 @@ class Native16FirmwareTests(unittest.TestCase):
             with mock.patch.object(f,'CURRENT_BUILDS',{'xiao-16000':root}),mock.patch.object(f,'create',return_value=zipped(files(rate=16000,full=True))) as create:
                 raw,row=f.current_bundle('xiao-16000');create.assert_called_once_with(root,'xiao')
                 self.assertEqual(row['sample_rate'],16000);self.assertEqual(row['board'],'xiao');self.assertIn('OSC params',row['features'])
+
+
+class AMOLEDNative16FirmwareTests(unittest.TestCase):
+    def test_amoled_native16_bundle_preserves_board_and_cannot_be_retagged(self):
+        value=files('amoled',rate=16000,full=True)
+        self.assertEqual(f.unpack(zipped(value))[1]['sample_rate'],16000)
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);(root/'build-report.json').write_text('{"components":["player_remote"]}')
+            with mock.patch.object(f,'CURRENT_BUILDS',{'amoled-16000':root}),mock.patch.object(f,'create',return_value=zipped(value)) as create:
+                raw,row=f.current_bundle('amoled-16000');create.assert_called_once_with(root,'amoled')
+                self.assertEqual((row['board'],row['sample_rate']),('amoled',16000));self.assertIn('Patch-area touch',row['features'])
+        for change in ({'sample_rate':44100,'audio_profile':'esp32s3-44100-256-v1'},{'board':'xiao'}):
+            changed=dict(value);meta=json.loads(changed['firmware.json']);meta.update(change);changed['firmware.json']=f.encoded(meta)
+            with self.subTest(change=change),self.assertRaises(ValueError):f.unpack(zipped(changed))

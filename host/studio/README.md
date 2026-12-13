@@ -1,5 +1,10 @@
 # RNBO ESP32 Studio
 
+Select **AMOLED 1.8 V2 · 16 kHz / 256** for the secondary AMOLED player.
+Its matching firmware is **Waveshare AMOLED 1.8 V2 · 16 kHz / 256** under
+**Update player → Current player firmware**. The standard 44.1 kHz option remains.
+See the [AMOLED native16 guide](../../docs/amoled-native16.md).
+
 Select **XIAO ESP32-S3 · 16 kHz / 256** for native-16k XIAO patch builds.
 The equivalent Max-helper message is `profile xiao-16000-256-v1`.
 Both select XIAO explicitly and require a genuine 16000 Hz export and matching

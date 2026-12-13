@@ -3,7 +3,9 @@
 Put inline `@meta` on ordinary RNBO `param` objects, then export using Max's
 [C++ Minimal Export](native-export.md) or [rnbo.studio](../host/max/README.md).
 Install the current AMOLED player once using Studio's firmware dropdown.
-Changing these bindings afterwards requires only a new patch package.
+Changing these bindings afterwards requires only a new patch package. These
+bindings work at both 44.1 kHz and the [secondary 16 kHz profile](amoled-native16.md);
+the export/package and installed player must use the same rate.
 
 ```text
 param touch_x 0.5 @min 0 @max 1 @meta "{'esp32':{'type':'touchscreen','axis':'x'}}"

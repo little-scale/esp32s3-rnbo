@@ -223,7 +223,7 @@ bool player_package_parse(const uint8_t *bytes, size_t length, player_package *p
     }
     if ((audio_profile && (!cJSON_IsString(audio_profile) || strcmp(audio_profile->valuestring,
             rate==16000?"voice-pe-16000-256-v1":rate==48000?"voice-pe-48000-256-v1":"esp32s3-44100-256-v1"))) ||
-            (rate!=44100 && (inputs_count || screen_count))) {
+            ((inputs_count && rate!=44100) || (screen_count && rate!=44100 && rate!=16000))) {
         cJSON_Delete(json);
         return fail(error,error_capacity,"Package metadata/profile controls disagree with audio header");
     }

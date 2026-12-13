@@ -1,5 +1,13 @@
 # Implementation status — native export migration
 
+**14 December 2026 — secondary AMOLED native 16 kHz player:** Studio and Max now
+offer explicit AMOLED 16 kHz / 256 selections alongside the default 44.1 kHz
+player. The isolated firmware retains ES8311 mono output and the normal UI,
+touchscreen metadata, OSC/web and uploads. Display CPU/rate labels use the real
+rate. Software checks and cross-builds pass; physical AMOLED 16 kHz qualification
+is pending. No board was flashed. See the [guide](amoled-native16.md) and
+[verification record](../evidence/amoled-native16.json).
+
 **20 November 2026 — XIAO web-server fixes:** Saved patch/drawing JSON now uses
 PSRAM from initial startup, preserving internal RAM for Wi-Fi and the HTTP task.
 The memory fix starts both services on the connected native-16k XIAO with its

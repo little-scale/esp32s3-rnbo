@@ -6,7 +6,7 @@
       100,
       80,
       850,
-      630
+      670
     ],
     "boxes": [
       {
@@ -1627,12 +1627,25 @@
         "box": {
           "id": "profile-help",
           "maxclass": "comment",
-          "text": "Choose XIAO 16 kHz before build, or return to 44.1 kHz. Both use 256 frames. The player firmware must run at the matching rate.",
+          "text": "Choose XIAO or AMOLED 16 kHz before build, or return to 44.1 kHz. All use 256 frames. Install the matching board/rate player separately.",
           "patching_rect": [
             430,
             485,
             350,
             75
+          ]
+        }
+      },
+      {
+        "box": {
+          "id": "amoled-native16",
+          "maxclass": "message",
+          "text": "profile amoled-16000-256-v1",
+          "patching_rect": [
+            30,
+            565,
+            330,
+            24
           ]
         }
       }
@@ -1726,6 +1739,18 @@
         "patchline": {
           "source": [
             "standard-profile",
+            0
+          ],
+          "destination": [
+            "builder",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "amoled-native16",
             0
           ],
           "destination": [

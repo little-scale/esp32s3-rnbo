@@ -127,6 +127,12 @@ is subject to the separate player limits.
 
 ## Defaults and scope
 
+For the secondary AMOLED 16 kHz player, send **`profile amoled-16000-256-v1`**
+before `build` or `build_upload`. This requests a genuine fixed 16000 Hz / 256
+export and selects AMOLED in Studio. Install its matching firmware separately.
+Touchscreen metadata and the full display remain available. Reopen older helper
+instances after updating scripts. See the [AMOLED guide](../../docs/amoled-native16.md).
+
 For XIAO at native 16 kHz send **`profile xiao-16000-256-v1`** before
 `build` or `build_upload`. This configures Max's real fixed **16000 Hz / 256**
 export and tells Studio to build for XIAO. It works with a matching single-runtime

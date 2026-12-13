@@ -513,7 +513,7 @@
         || !/^[0-9a-f]{64}$/.test(item.firmware_elf_sha256)) throw new Error('The firmware file was not accepted.');
     state.firmware = item;
     const rate = item.sample_rate ?? 44100;
-    if (![16000,44100].includes(rate) || rate===16000 && item.board!=='xiao') throw new Error('Unsupported firmware sample rate.');
+    if (![16000,44100].includes(rate)) throw new Error('Unsupported firmware sample rate.');
     const details = current ? ` · build ${item.firmware_elf_sha256.slice(0,12)}` : ` · ${item.name}`;
     const features = current && Array.isArray(current.features) ? current.features.join(' + ') : 'USB + Wi-Fi';
     $('firmware-status').textContent = `${boards[item.board]} · ${rate===16000 ? '16' : '44.1'} kHz / 256${details}\n${item.first_install_available ? 'Full installer' : 'Update only'}${current ? ' · '+features : ''}${item.usb_midi_host ? ' · experimental USB MIDI host' : ''}`;
@@ -527,9 +527,9 @@
     try {
       const response = await api('/api/firmware/options');
       const rows = response.firmwares;
-      if (!Array.isArray(rows) || rows.length > 3 || new Set(rows.map(row=>row.id)).size !== rows.length
-          || rows.some(row=>!['xiao','amoled','xiao-16000'].includes(row.id) || row.board!==(row.id==='xiao-16000' ? 'xiao' : row.id)
-            || (row.sample_rate ?? 44100)!==(row.id==='xiao-16000' ? 16000 : 44100) || typeof row.available!=='boolean'
+      if (!Array.isArray(rows) || rows.length > 4 || new Set(rows.map(row=>row.id)).size !== rows.length
+          || rows.some(row=>!['xiao','amoled','xiao-16000','amoled-16000'].includes(row.id) || row.board!==row.id.replace(/-16000$/,'')
+            || (row.sample_rate ?? 44100)!==(row.id.endsWith('-16000') ? 16000 : 44100) || typeof row.available!=='boolean'
             || row.available && (!/^[0-9a-f]{64}$/.test(row.sha256) || !/^[0-9a-f]{64}$/.test(row.firmware_elf_sha256))))
         throw new Error('The current firmware list was not accepted.');
       state.firmwareOptions = rows;
@@ -610,7 +610,8 @@
 
   function buildOptions() {
     return {...state.exportPayload, name:state.name, visual_patch:state.patch, role:'main',
-      ...($('audio-profile').value.startsWith('xiao-') ? {profile:$('audio-profile').value==='xiao-16000-256-v1'?'xiao-16000-256-v1':'esp32s3-44100-256-v1',board:'xiao'}
+      ...($('audio-profile').value==='amoled-16000-256-v1' ? {profile:'amoled-16000-256-v1',board:'amoled'}
+        : $('audio-profile').value.startsWith('xiao-') ? {profile:$('audio-profile').value==='xiao-16000-256-v1'?'xiao-16000-256-v1':'esp32s3-44100-256-v1',board:'xiao'}
         : {profile:$('audio-profile').value || 'esp32s3-44100-256-v1'}),
       initial_volume:Number($('initial-volume').value), arena_bytes:Number($('arena').value) * 1048576};
   }
@@ -619,7 +620,7 @@
     $('result-title').textContent = result.title || 'Package ready';
     const bindings = result.physical_inputs?.bindings || [];
     const voiceBindings = result.voice_pe_inputs?.bindings || [];
-    const facts = [result.board === 'xiao' ? 'Main package · XIAO' : result.profile === 'voice-pe-16000-256-v1' && !result.board ? 'Main package · XIAO / Voice PE · native 16 kHz' : result.profile?.startsWith('voice-pe-') ? 'Main package · Voice PE' : bindings.length ? 'Main package · XIAO physical inputs' : 'Main package · XIAO / AMOLED', finite(result.package_bytes) ? bytes(result.package_bytes) : null,
+    const facts = [result.board === 'amoled' ? 'Main package · AMOLED' : result.board === 'xiao' ? 'Main package · XIAO' : result.profile === 'voice-pe-16000-256-v1' && !result.board ? 'Main package · native 16 kHz' : result.profile?.startsWith('voice-pe-') ? 'Main package · Voice PE' : bindings.length ? 'Main package · XIAO physical inputs' : 'Main package · XIAO / AMOLED', finite(result.package_bytes) ? bytes(result.package_bytes) : null,
       finite(result.sample_rate) ? `${number(result.sample_rate)} Hz` : null,
       finite(result.block_frames) ? `${result.block_frames} frames` : null,
       Array.isArray(result.parameters) ? `${result.parameters.length} parameters` : null].filter(Boolean);
@@ -1138,6 +1139,7 @@
   $('audio-profile').addEventListener('change',()=>{
     $('profile-help').textContent = $('audio-profile').value === 'xiao-16000-256-v1'
       ? 'XIAO uses its own I²S DAC at native 16 kHz / 256 frames (16 ms per block). No XMOS step. Export at exactly 16 kHz in Max; selecting this does not change installed firmware.'
+      : $('audio-profile').value === 'amoled-16000-256-v1' ? 'AMOLED uses its onboard ES8311 at native 16 kHz / 256 frames (16 ms per block), with patch drawing and touchscreen controls. Export at exactly 16 kHz in Max and install the separate 16 kHz AMOLED player.'
       : $('audio-profile').value === 'xiao-44100' ? 'XIAO SC/RNBO pair at 44.1 kHz. Export at exactly 44100 Hz / 256 frames (5.80 ms per block). Selecting this does not change installed firmware.'
       : 'Voice PE needs matching XMOS clocks and its protected installer. Selecting a profile does not change the board or convert a mismatched export.';
     if($('audio-profile').value.startsWith('voice-pe-')){

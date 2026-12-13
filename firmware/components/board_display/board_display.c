@@ -337,9 +337,9 @@ void board_display_update(bool muted,bool fault,unsigned volume,uint32_t render_
     snprintf(text,sizeof text,"Volume  %u%%",volume);set_text(volume_label,text);
     if (!lv_obj_has_state(volume_slider,LV_STATE_PRESSED)) lv_slider_set_value(volume_slider,(int)volume,LV_ANIM_OFF);
     if (lv_tick_elaps(cpu_tick)>=1000) {
-        unsigned current=(unsigned)(((uint64_t)render_us*44100u)/(256u*1000u));
-        unsigned peak=(unsigned)(((uint64_t)peak_us*44100u)/(256u*1000u));
-        snprintf(text,sizeof text,"CPU %u.%u%%      Peak %u.%u%%      44.1 kHz",current/10,current%10,peak/10,peak%10);
+        unsigned current=(unsigned)(((uint64_t)render_us*RNBO_S3_SAMPLE_RATE)/(256u*1000u));
+        unsigned peak=(unsigned)(((uint64_t)peak_us*RNBO_S3_SAMPLE_RATE)/(256u*1000u));
+        snprintf(text,sizeof text,"CPU %u.%u%%      Peak %u.%u%%      %s",current/10,current%10,peak/10,peak%10,RNBO_S3_SAMPLE_RATE==16000?"16 kHz":"44.1 kHz");
         set_text(render_label,text);cpu_tick=lv_tick_get();
     }
     if (params_visible) refresh_parameters();

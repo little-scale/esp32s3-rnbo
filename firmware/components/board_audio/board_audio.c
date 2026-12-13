@@ -25,6 +25,7 @@ static bool IRAM_ATTR dma_error(i2s_chan_handle_t h, i2s_event_data_t *e, void *
 esp_err_t board_audio_init(uint32_t rate)
 {
     if (codec || tx) return ESP_ERR_INVALID_STATE;
+    if (rate != RNBO_S3_SAMPLE_RATE || (rate != 16000 && rate != 44100)) return ESP_ERR_INVALID_ARG;
     ESP_RETURN_ON_ERROR(bsp_i2c_init(), TAG, "I2C init");
     i2s_chan_config_t channel = I2S_CHANNEL_DEFAULT_CONFIG(CONFIG_BSP_I2S_NUM, I2S_ROLE_MASTER);
     channel.dma_desc_num = 6;

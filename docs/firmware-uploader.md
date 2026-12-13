@@ -9,14 +9,15 @@ a patch package. Both firmware paths use the ESP32-S3 ROM bootloader over USB.
 
 Use **Current player firmware** to choose **XIAO ESP32-S3 · 16 kHz / 256**,
 **XIAO ESP32-S3 · 44.1 kHz / 256**, or the Waveshare AMOLED
-1.8 V2 player directly. All include USB, Wi-Fi, OSC parameters and web controls; the current
+1.8 V2 player at **44.1 kHz / 256** or **16 kHz / 256**. See the
+[secondary AMOLED native16 guide](amoled-native16.md). All include USB, Wi-Fi, OSC parameters and web controls; the current
 AMOLED player also includes patch-area touchscreen parameter bindings. Selection
 prepares a checked bundle and displays its build date and firmware identity;
 press the separate **Update player firmware** or **Erase & install player** button to flash it.
 
 “Current” means the normal `player-v1` build matching the sources in this local
 checkout, rather than a downloaded GitHub release. **Refresh** rechecks the
-three board/rate builds. Missing, changed or stale builds appear as **build
+four board/rate builds. Missing, changed or stale builds appear as **build
 required**, with a reason. You can use **Build player from source** to build and
 flash the default 44.1 kHz player in one step. Experimental USB-host firmware is not a default option. **Open firmware ZIP** remains
 available for supplied files.
