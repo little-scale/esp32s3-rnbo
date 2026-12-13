@@ -1,0 +1,56 @@
+{
+  "format": "rnbo-native-list-initializer-build-fix-v1",
+  "date": "2026-12-14",
+  "patch": "SawChords",
+  "board": "amoled",
+  "sample_rate": 16000,
+  "block_frames": 256,
+  "failure": {
+    "stage": "Xtensa module compilation",
+    "diagnostic": "array subscript 4 is above array bounds of float [4] (-Werror=array-bounds)",
+    "trigger": "four-value message initializer 1 0 0 100"
+  },
+  "fix": {
+    "adaptation": "rnbo-1.4.4-list-variadic-constant-bounds-v1",
+    "scope": "all native Max exports; previously Voice PE LED exports only",
+    "source_count": "sizeof...(args)",
+    "destination_bounds_checks_retained": true,
+    "compiler_warnings_suppressed": false,
+    "original_max_patch_edited": false,
+    "historical_importer_runtime_fingerprints_retained": true
+  },
+  "package": {
+    "job": "49621375caa445d986af32c2732ff9ed",
+    "bytes": 82049,
+    "sha256": "c30d934e77b515863a8ebb827d663be11188fbf841a4f647357e50ebcae72ba2",
+    "uploaded_to_board": false
+  },
+  "preflight": {
+    "evidence_kind": "host_render",
+    "sample_rate": 16000,
+    "block_frames": 256,
+    "blocks": 4,
+    "warmup_blocks": 4,
+    "seed": 305419896,
+    "peak": 7.21967153e-05,
+    "rms": 1.33761355e-05,
+    "mean_process_us": 12.3225,
+    "max_process_us": 16.125,
+    "platform_allocations": 1,
+    "late_platform_allocations": 0,
+    "arena_used": 65544,
+    "errors": 0,
+    "invalid_samples": 0,
+    "allocation_coverage": "RNBO platform hooks only",
+    "target_performance_qualified": false
+  },
+  "checks": {
+    "compiler_test_cases": 556,
+    "execution": "430 passing earlier-module cases, then 126 passing remaining cases after correcting an explicit reference-test option",
+    "native_list_and_clock_regression": "passed",
+    "undefined_behavior_sanitizer": "passed",
+    "address_sanitizer": "unavailable: macOS sanitizer initialization stalled before main; no ASan pass claimed"
+  },
+  "hardware_flashed": false,
+  "target_audio_or_cpu_qualified": false
+}

@@ -139,7 +139,7 @@ def validate_description(description: dict, role: str, midi_output_policy: str =
 def runtime_fixes(files: dict[str, bytes], *, apply_fixes: bool) -> list[dict]:
     """Exact-pattern fixes from the reviewed RNBO 1.4.4 runtime.
 
-    Neither changes numerical DSP algorithms. Each independently fails closed
+    These do not change numerical DSP algorithms. Each independently fails closed
     when the expected upstream layout changes. No FM1 CPU-specific fixes apply.
     """
     if not apply_fixes:
@@ -603,7 +603,11 @@ def prepare(export_dir: Path, output_dir: Path, class_name: str, role: str,
     raw_hashes = {name: digest(data) for name, data in sorted(files.items())}
     raw_files = dict(files)
     changes = runtime_fixes(files, apply_fixes=apply_fixes)
-    if voice_pe_leds:
+    # Native Max exports can emit fixed-capacity message lists at any size,
+    # not just Voice PE's 36-value LED messages. Reuse that reviewed GCC14
+    # compatibility fix. Historical generated fixtures retain their pinned
+    # runtime fingerprints for reproducing the archived optimization evidence.
+    if voice_pe_leds or (apply_fixes and "generator.json" not in files):
         from voice_pe_leds import fixed_constructor_bounds
         if not apply_fixes:raise ExportError('LED output requires the reviewed RNBO list runtime fixes')
         try:changes.append(fixed_constructor_bounds(files))

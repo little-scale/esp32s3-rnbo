@@ -143,6 +143,28 @@ class AdmissionTests(unittest.TestCase):
             prepare(self.original, link / "generated", "rnbos3patch", "main")
         self.assertFalse((self.original / "generated").exists())
 
+    def test_initializer_copy_uses_immutable_source_bounds(self):
+        (self.original/'generator.json').unlink(missing_ok=True)
+        result = self.admit()
+        self.assertIn('rnbo-1.4.4-list-variadic-constant-bounds-v1',result['adaptations'])
+        text=(self.output/'common/RNBO_List.h').read_text()
+        constructor=text.split('template<typename... Ts> listbase(Ts ... args)',1)[1].split('// declaration of array constructor',1)[0]
+        self.assertEqual(constructor.count('i < sizeof...(args)'),2)
+        self.assertNotIn('i < length',constructor)
+        self.assertIn('(*this)[i] = listValues[i];',constructor)
+
+    def test_changed_initializer_is_rejected_before_rewriting_bounds(self):
+        (self.original/'generator.json').unlink(missing_ok=True)
+        path=self.original/'common/RNBO_List.h'
+        path.write_text(path.read_text().replace('length(sizeof...(args), *this)','length(sizeof...(args) + 1, *this)'))
+        self.rejected()
+
+    def test_native_reference_keeps_original_initializer_without_runtime_fixes(self):
+        (self.original/'generator.json').unlink(missing_ok=True)
+        result=self.admit(apply_fixes=False,delay_storage_policy='float64')
+        self.assertEqual(result['adaptations'],[])
+        self.assertEqual((self.output/'common/RNBO_List.h').read_bytes(),(self.original/'common/RNBO_List.h').read_bytes())
+
     def test_reference_route_records_no_fixes(self):
         result = self.admit(apply_fixes=False)
         self.assertEqual(result["adaptations"], [])

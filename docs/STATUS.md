@@ -1,5 +1,15 @@
 # Implementation status — native export migration
 
+**14 December 2026 — native message-list build compatibility:** A genuine
+Max-exported SawChords patch exposed GCC 14's array-bounds diagnostic while
+initializing a four-value message. Native exports now reuse the constant-bound
+list-constructor fix previously limited to Voice PE LED lists. Destination
+checks stay enabled; no warnings are suppressed and the Max patch is unchanged.
+The repaired 16 kHz AMOLED package builds on the computer; hardware execution
+has not been tested for this change. Compiler regressions and native list tests
+(including UBSan) pass. See the [native export guide](native-export.md) and
+[verification record](../evidence/native-list-initializer-build-fix.json).
+
 **14 December 2026 — optional flash backups:** Studio first installs, firmware
 updates (ZIP/source and paired RNBO slot) and the protected Voice PE installer
 now default to no recovery backup. Studio offers unchecked, per-operation backup

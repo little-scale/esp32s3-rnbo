@@ -31,6 +31,14 @@ changing header bytes. Runtime source `.cpp` files copied by Max are accepted;
 Minimal compilation uses the header-only runtime units. Preserve generated
 licence notices. The pinned runtime MIT notice is supplied if the export lacks it.
 
+Native Max exports receive the reviewed constant-bound list-constructor fix.
+This makes the copy loops use their fixed initializer count, retaining checked
+destination indexing. It prevents GCC 14 from rejecting messages such as
+`1 0 0 100` with `-Werror=array-bounds`. The same fix previously applied only to
+Voice PE LED lists; it now applies to native exports for every supported board.
+Original export files and DSP algorithms remain unchanged. Archived importer
+qualification fixtures retain their separately pinned runtime fingerprints.
+
 ## In Studio
 
 Run `./host/studio.sh`, then open [RNBO Studio](http://127.0.0.1:8788).

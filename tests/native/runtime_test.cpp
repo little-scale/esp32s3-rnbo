@@ -62,9 +62,9 @@ static void move_case(std::size_t count) {
     check(moved, count);
 }
 
-template<std::size_t... Indices>
+template<std::size_t Fixed, std::size_t... Indices>
 static void variadic_case(std::index_sequence<Indices...>) {
-    RNBO::listbase<float, 16> list(expected(Indices)...);
+    RNBO::listbase<float, Fixed> list(expected(Indices)...);
     check(list, sizeof...(Indices));
 }
 
@@ -137,10 +137,17 @@ int main() {
         move_case<16>(count);
         move_case<32>(count);
     }
-    variadic_case(std::make_index_sequence<15>{});
-    variadic_case(std::make_index_sequence<16>{});
-    variadic_case(std::make_index_sequence<17>{});
-    variadic_case(std::make_index_sequence<32>{});
+    variadic_case<0>(std::make_index_sequence<4>{});
+    variadic_case<4>(std::make_index_sequence<3>{});
+    variadic_case<4>(std::make_index_sequence<4>{});
+    variadic_case<4>(std::make_index_sequence<5>{});
+    variadic_case<16>(std::make_index_sequence<15>{});
+    variadic_case<16>(std::make_index_sequence<16>{});
+    variadic_case<16>(std::make_index_sequence<17>{});
+    variadic_case<16>(std::make_index_sequence<32>{});
+    RNBO::listbase<float, 4> message{1, 0, 0, 100};
+    assert(static_cast<std::size_t>(message.length) == 4);
+    assert(message[0] == 1 && message[1] == 0 && message[2] == 0 && message[3] == 100);
     clocks();
     std::puts("rnbo_runtime: inline/overflow list copy, assignment, move/reuse and nested clock dispatch/cancellation passed");
 }
