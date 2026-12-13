@@ -194,6 +194,9 @@ class HardwareRecoveryTests(unittest.TestCase):
         raise AssertionError(command)
 
     def flash(self, arguments, **kwargs):
+        if 'read_flash' in arguments:
+            Path(arguments[-1]).write_bytes((self.restore/'partition_table/partition-table.bin').read_bytes())
+            return subprocess.CompletedProcess(arguments,0)
         image = Path(arguments[-1])
         self.calls.append(("flash", image.name))
         if image.name == "test.bin" and self.flash_failure:
@@ -203,7 +206,7 @@ class HardwareRecoveryTests(unittest.TestCase):
         self.values={0:440.0,1:0.2}
         return subprocess.CompletedProcess(arguments, 0)
 
-    def run_case(self):
+    def run_case(self, backup=True):
         outer = self
         class Connection:
             def __init__(self):
@@ -228,6 +231,8 @@ class HardwareRecoveryTests(unittest.TestCase):
                      "--restore-prepared", str(self.prepared), "--restore-param", "frequency=440",
                      "--restore-param", "level=0.2", "--backup", str(self.backup),
                      "--pass-token", "TEST PASS ", "--out", str(self.out)]
+        if not backup:
+            at=arguments.index('--backup');del arguments[at:at+2]
         arguments.extend(['--board', self.board])
         if self.live or self.running_defaults:
             at=arguments.index('--restore-param');del arguments[at:at+4]
@@ -244,6 +249,13 @@ class HardwareRecoveryTests(unittest.TestCase):
                 self.assertEqual(error.code, 1)
             self.boot_phase_calls=boot_phase.call_count
         return json.loads((self.out / "hardware-test.json").read_text())
+
+    def test_no_backup_is_required_or_created(self):
+        self.backup.unlink()
+        result=self.run_case(backup=False)
+        self.assertEqual(result['result'],'passed')
+        self.assertIsNone(result['backup_sha256'])
+        self.assertFalse(self.backup.exists())
 
     def test_pass_restores_volume_and_parameters_after_test_image(self):
         result = self.run_case()

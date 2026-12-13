@@ -142,7 +142,7 @@ class SettingsTests(unittest.TestCase):
             studio.install(identity,'xiao','test-port')
         self.assertEqual(studio.job(identity)['state'],'done')
         self.assertIn('--player',execute.call_args.args[1])
-        self.assertEqual(bridge.calls[-1][1],{'expected_kind':'player'})
+        self.assertEqual(bridge.calls[-1][1],{'expected_kind':'player','backup':False})
 
 class SavedPackageTests(unittest.TestCase):
     def test_voice_saved_package_volume_edit_preserves_rate_and_profile(self):

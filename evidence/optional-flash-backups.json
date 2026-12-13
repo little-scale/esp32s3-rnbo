@@ -1,0 +1,58 @@
+{
+  "format": "rnbo-optional-flash-backups-v1",
+  "date": "2026-12-14",
+  "default_backup": false,
+  "scope": [
+    "Studio firmware ZIP updates",
+    "Studio first install",
+    "Studio build-from-source install",
+    "Studio paired XIAO RNBO update",
+    "Voice PE protected ESP installer",
+    "hardware qualification runners"
+  ],
+  "retained_checks": [
+    "USB and board identity",
+    "image hashes and board layout",
+    "flash write readback (Studio/Voice PE/paired updater)",
+    "startup identity (Studio)",
+    "protected regions (Voice PE/paired updater)",
+    "live partition table before hardware-test application writes"
+  ],
+  "checks": [
+    {
+      "command": "python3 -m unittest discover -s host/studio -p 'test_*.py'",
+      "passed": 177
+    },
+    {
+      "command": "node --test host/studio/test_web.mjs",
+      "passed": 49
+    },
+    {
+      "command": "python3 -m unittest discover -s tests/dynamic -p 'test_hardware*.py'",
+      "passed": 45
+    },
+    {
+      "command": "python3 -m unittest discover -s host -p 'test_voice_pe_firmware.py'",
+      "passed": 19
+    },
+    {
+      "repository": "esp32s3-synthdef",
+      "commit": "55f49f9",
+      "command": "python3 -m unittest discover -s host -p 'test_dual_apps.py'",
+      "passed": 12
+    }
+  ],
+  "browser_check": "Running Studio: First install shows unchecked firmware-backup control; no flash action performed",
+  "cleanup": {
+    "scope": "RNBO checkout historical flash recovery binaries only",
+    "files_removed": 63,
+    "bytes_removed": 285573120,
+    "retained": [
+      "firmware build artifacts",
+      "firmware ZIP downloads",
+      "upload logs and receipts",
+      "Max Library backups"
+    ]
+  },
+  "hardware_flashed": false
+}

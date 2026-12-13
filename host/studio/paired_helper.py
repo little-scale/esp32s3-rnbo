@@ -43,7 +43,9 @@ def wait_ready(dual, target, engine, rate):
 
 
 def perform(dual, apps, action, target, rnbo_build, synth_build, *, expected_engine=None,
-            app_sha256=None, package=None, package_sha256=None, rate=16000, runner=subprocess.run):
+            app_sha256=None, package=None, package_sha256=None, rate=16000, backup=False, runner=subprocess.run):
+    if type(backup) is not bool:
+        raise ValueError('Backup must be true or false')
     if type(rate) is not int or rate not in (16000,44100):
         raise ValueError('Choose 16000 or 44100 Hz for the XIAO pair')
     if action == 'options':
@@ -74,6 +76,8 @@ def perform(dual, apps, action, target, rnbo_build, synth_build, *, expected_eng
         raise ValueError('Unsupported paired action')
     # Firmware bytes must still match the browser's review before any USB query.
     if action == 'update':
+        if getattr(apps, 'OPTIONAL_UPDATE_BACKUPS', False) is not True:
+            raise ValueError('Update the companion pairing tools to support optional flash backups; no restart or write attempted')
         _, image = apps.load_targets('xiao', synth_build, rnbo_build)
         if hashlib.sha256(image).hexdigest() != app_sha256:
             raise ValueError('The RNBO build changed; refresh its review before updating')
@@ -85,12 +89,14 @@ def perform(dual, apps, action, target, rnbo_build, synth_build, *, expected_eng
             return dict(engine=action, rate=rate, device_id=target['mac'], switched=False)
         dual.fade(target['mac'], current['engine'], target['port'])
         if action == 'update':
-            # Reuse the complete existing updater: app1 backup/readback, protected
+            # Reuse the guarded updater: optional app1 backup, required readback, protected
             # regions, other-slot recovery and prior boot-selection restoration.
             command = [sys.executable, str(apps.ROOT/'host/dual_apps.py'), 'update',
                        '--engine', 'rnbo', '--board', 'xiao', '--mac', target['mac'],
                        '--port', target['port'], '--synthdef-build', str(synth_build),
                        '--rnbo-build', str(rnbo_build)]
+            if backup:
+                command.append('--backup')
             result = runner(command, capture_output=True, text=True, timeout=240)
             if result.returncode:
                 raise ValueError('Paired update stopped; retain its recovery receipts: ' + result.stderr[-3000:])

@@ -27,7 +27,12 @@
   const transport = () => playing() && $('transport').value === 'wifi' ? 'wifi' : 'usb';
   const dualMode = () => state.instrumentTask === 'dual';
   const firstInstall = () => state.instrumentTask === 'first-install';
-  const installOptions = () => firstInstall() ? {mode:'first-install',erase_confirmed:$('firmware-erase').checked} : {};
+  function resetFlashOptions() {
+    $('firmware-erase').checked = false;
+    $('firmware-backup').checked = false;
+    $('dual-backup').checked = false;
+  }
+  const installOptions = () => ({backup:$('firmware-backup').checked, ...(firstInstall() ? {mode:'first-install',erase_confirmed:$('firmware-erase').checked} : {})});
   const selectedConnection = () => Boolean(state.device) && transport() === state.connectedTransport
     && (transport() === 'wifi' ? Boolean(state.connectedDeviceId && state.connectedDeviceId === $('wifi-device').value)
       : Boolean(state.connectedPort && state.connectedPort === $('port').value));
@@ -102,6 +107,7 @@
       : board === 'amoled' && availability(state.environment.amoled_components) === false ? 'The local AMOLED display components are unavailable.' : consent);
     $('firmware-erase-label').hidden = !first;
     $('firmware-erase').disabled = working || !first || !$('port').value;
+    $('firmware-backup').disabled = working || playing() || dualMode() || !$('port').value;
     $('open-firmware').disabled = playing() || !state.reachable || !state.csrf || working;
     $('firmware-file').disabled = playing() || working;
     $('firmware-choice').disabled = playing() || !state.reachable || !state.csrf || working || state.catalogueLoading;
@@ -111,8 +117,8 @@
     $('flash-firmware').textContent = first ? 'Erase & install player' : 'Update player firmware';
     $('install-player').textContent = first ? 'Build, erase & install player' : 'Build & update player';
     $('firmware-note').textContent = first
-      ? 'Studio backs up the entire device before erasing it and installing the RNBO player. Keep USB attached through verification.'
-      : 'For a board with the RNBO player layout. Studio backs up and replaces the application, keeping saved patches and Wi-Fi settings.';
+      ? 'Studio erases the device and installs the RNBO player. Keep USB attached through verification.'
+      : 'For a board with the RNBO player layout. Studio replaces the application, keeping saved patches and Wi-Fi settings.';
     $('firmware-next').textContent = flashBlock || `Ready to ${first ? 'erase and install' : 'update'} the ${boards[item.board]} player on ${$('port').value}.`;
     $('build-player-next').textContent = buildBlock || `Ready to build for ${boards[board]} and flash ${$('port').value}.`;
   }
@@ -124,6 +130,7 @@
     $('dual-review').disabled = working || !state.csrf;
     $('dual-rnbo').disabled = !inspected; $('dual-synthdef').disabled = !inspected;
     $('dual-rate').disabled = working;
+    $('dual-backup').disabled = !inspected;
     $('dual-update').disabled = !inspected || !state.dualBuild?.available || state.dualBuild.rate !== Number($('dual-rate').value);
     const matching = artifact && state.artifact.result.sample_rate === Number($('dual-rate').value) && state.artifact.result.block_frames === 256;
     $('dual-upload').disabled = !inspected || !matching;
@@ -163,7 +170,10 @@
     if(button.disabled || !state.dualInspection) return;
     try {
       const data={action,inspection:state.dualInspection.inspection,port:$('port').value,rate:state.dualInspection.rate};
-      if(action==='update')data.app_sha256=state.dualBuild.app_sha256;
+      if(action==='update') {
+        data.app_sha256=state.dualBuild.app_sha256; data.backup=$('dual-backup').checked;
+        $('dual-backup').checked=false;
+      }
       if(action==='upload')data.job_id=state.artifact.id;
       state.operation='dual'; cancelQueuedControls(); updateButtons(); $('build-output').open=true;
       const response=await api('/api/dual/action',data);
@@ -534,7 +544,7 @@
         throw new Error('The current firmware list was not accepted.');
       state.firmwareOptions = rows;
       if (state.currentFirmware && !rows.some(row=>row.available && row.id===state.currentFirmware.id && row.sha256===state.currentFirmware.sha256)) {
-        state.firmware = null; state.currentFirmware = null; $('firmware-erase').checked = false;
+        state.firmware = null; state.currentFirmware = null; resetFlashOptions();
         $('firmware-status').textContent = 'Current firmware changed or needs rebuilding. Choose it again from the refreshed list.';
       }
       const placeholder = document.createElement('option'); placeholder.value = ''; placeholder.textContent = 'Choose board model and sample rate…';
@@ -559,7 +569,7 @@
   async function chooseCurrentFirmware() {
     if (playing() || busy() || state.catalogueLoading) return;
     const row = state.firmwareOptions.find(item=>item.id===$('firmware-choice').value && item.available);
-    state.firmware = null; state.currentFirmware = null; $('firmware-erase').checked = false;
+    state.firmware = null; state.currentFirmware = null; resetFlashOptions();
     if (!row) { $('firmware-status').textContent = 'Choose a current player firmware or open a firmware ZIP.'; updateButtons(); return; }
     try {
       state.operation = 'firmware-open'; updateButtons(); message();
@@ -580,7 +590,7 @@
     if (!file || playing() || busy()) return;
     state.firmware = null;
     state.currentFirmware = null; $('firmware-choice').value = '';
-    $('firmware-erase').checked = false;
+    resetFlashOptions();
     try {
       if (!file.name.toLowerCase().endsWith('.zip') || file.size <= 0 || file.size > 4 * 1048576)
         throw new Error('Choose an RNBO player firmware ZIP up to 4 MiB. Raw BIN and patch packages use different formats.');
@@ -599,7 +609,7 @@
     try {
       message(); state.operation = 'firmware'; cancelQueuedControls(); updateButtons();
       $('firmware-status').textContent = 'Preparing USB firmware upload…'; $('build-output').open = true;
-      const options = installOptions(); $('firmware-erase').checked = false;
+      const options = installOptions(); resetFlashOptions();
       const response = await api('/api/firmware/upload', {id:state.firmware.id, port:$('port').value,...options});
       await handleJob(response.job);
     } catch (error) {
@@ -869,7 +879,7 @@
 
   async function refreshDevices() {
     if (state.refreshing) return;
-    state.refreshing = true; $('firmware-erase').checked = false; updateButtons();
+    state.refreshing = true; resetFlashOptions(); updateButtons();
     $('usb-list-error').hidden = true;
     try {
       const response = await api('/api/devices');
@@ -1082,7 +1092,7 @@
         invalidate();
         state.firmware = null; state.currentFirmware = null; $('firmware-choice').value = '';
         $('firmware-status').textContent = 'Studio restarted. Select current firmware or open its ZIP again.';
-        $('firmware-erase').checked = false;
+        resetFlashOptions();
         message('The local server restarted. Compile the patch again before uploading.');
       }
       state.csrf = response.csrf || ''; state.environment = response.environment || {};
@@ -1156,7 +1166,7 @@
       state.controlTimers.clear(); updateButtons();
       $('build-output').open = true;
       $('firmware-status').textContent = 'Building player firmware…';
-      const options = installOptions(); $('firmware-erase').checked = false;
+      const options = installOptions(); resetFlashOptions();
       const response = await api('/api/install-player', {board: $('board').value, port: $('port').value,...options});
       await handleJob(response.job);
     } catch (error) {
@@ -1185,7 +1195,7 @@
     finally { state.operation=null; updateButtons(); }
   });
   for (const id of ['transport', 'port', 'wifi-device']) $(id).addEventListener('change', () => {
-    $('firmware-erase').checked = false;
+    resetFlashOptions();
     cancelQueuedControls(); clearNetworks(); $('wifi-scan-status').textContent = '';
     if (id === 'port') {state.dualInspection=null; $('dual-board-id').value=''; $('dual-status').textContent='Inspect the selected XIAO before using paired actions.';}
     if (id === 'transport') $('wifi-password').value = '';
@@ -1204,15 +1214,16 @@
       }
       refreshDualBuild();
     }
-    $('firmware-erase').checked = false;
+    resetFlashOptions();
     $('wifi-password').value = '';
     cancelQueuedControls();
     updateButtons();
   });
   $('board').addEventListener('change', () => {
-    $('firmware-erase').checked = false; updateButtons();
+    resetFlashOptions(); updateButtons();
   });
   $('firmware-erase').addEventListener('change', updateButtons);
+  $('firmware-backup').addEventListener('change', updateButtons);
   $('wifi-scan').addEventListener('click', scanWifi);
   $('wifi-networks').addEventListener('change', () => {
     if (!$('wifi-networks').disabled && $('wifi-networks').value) $('wifi-ssid').value = $('wifi-networks').value;

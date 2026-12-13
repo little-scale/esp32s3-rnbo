@@ -2,9 +2,9 @@
 # Adapted from esp32s3-synthdef host/voice_pe_firmware.py; algorithm/protection retained.
 """Guarded Voice PE installation. Never writes bootloader, NVS or XMOS.
 
-A stock-to-project migration first makes a complete, independently MD5-verified
-ESP flash backup. Project updates back up only the application region they can
-change, preserving the existing partition table and OTA selection.
+Recovery backups are optional and off by default (--backup enables them).
+Project updates preserve the existing partition table and OTA selection.
+Image and protected-region verification always run.
 """
 import hashlib
 import io
@@ -117,7 +117,8 @@ def save_region(chip,folder,name,offset,size):
     return dict(file=path.name,offset=offset,bytes=size,sha256=sha.hexdigest(),md5=md5.hexdigest(),verified=True)
 
 
-def install(chip,esptool,table,app,table_path,app_path,backup_root,mac):
+def install(chip,esptool,table,app,table_path,app_path,backup_root,mac,*,backup=False):
+    if type(backup) is not bool:raise ValueError('Backup must be true or false')
     if partitions(table)!=PROJECT:raise ValueError('The build does not have the reviewed Voice PE layout.')
     verified_image(app)
     if b'Home Assistant Voice PE' not in app or project_name(app)!='rnbo_s3_voice-pe' or not 0<len(app)<=0x3c0000:
@@ -154,23 +155,27 @@ def install(chip,esptool,table,app,table_path,app_path,backup_root,mac):
     base=Path(backup_root)/mac;base.mkdir(parents=True,exist_ok=True,mode=0o700)
     folder=Path(tempfile.mkdtemp(prefix=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ-'),dir=base))
     os.chmod(folder,0o700)
-    print('Creating verified Voice PE recovery backup: '+str(folder),flush=True)
+    print(('Creating verified Voice PE recovery backup: ' if backup else 'Flash backup skipped; operation receipts: ')+str(folder),flush=True)
     record=dict(device_mac=mac,installation='stock migration' if migration else 'application update',
                 layout_before=layout,nvs_preserved_bytes=layout[-1][-1],
-                application_sha256=hashlib.sha256(app).hexdigest(),files=[],status='backing_up')
+                application_sha256=hashlib.sha256(app).hexdigest(),backup_requested=backup,files=[],status='preparing')
     manifest=folder/'backup.json'
     def journal():
         manifest.write_text(json.dumps(record,indent=2)+'\n');os.chmod(manifest,0o600)
     journal()
-    record['files'].append(save_region(chip,folder,'esp-flash-before.bin' if migration else 'application-before.bin',0 if migration else APP_OFFSET,span))
+    if backup:
+        record['files'].append(save_region(chip,folder,'esp-flash-before.bin' if migration else 'application-before.bin',0 if migration else APP_OFFSET,span))
     if not migration:
-        old=(folder/'application-before.bin').read_bytes()[:old_length]
+        # Installed-image validation is required even when recovery storage is off.
+        old=(folder/'application-before.bin').read_bytes()[:old_length] if backup else chip.read_flash(APP_OFFSET,old_length)
         verified_image(old)
         if b'Home Assistant Voice PE' not in old:
             raise ValueError('The installed application is for a different board; nothing will be written.')
-        record['files'].append(save_region(chip,folder,'boot-and-table-before.bin',0,0x10000))
-    record['status']='backup_verified';journal()
-    print('Recovery backup verified. Bootloader, NVS and XMOS will not be written.',flush=True)
+        if backup:
+            record['files'].append(save_region(chip,folder,'boot-and-table-before.bin',0,0x10000))
+    record['status']='backup_verified' if backup else 'backup_skipped';journal()
+    print('Bootloader, NVS and XMOS will not be written.',flush=True)
+    recovery='Use the saved recovery backup.' if backup else 'No recovery backup was requested.'
     regions={'bootloader':(0,0x8000),'phy':(0xb000,0x1000),'nvs':(0xf90000,layout[-1][-1]),
              'app1_and_storage':(0x7d0000,0x7c0000)}
     if not migration:regions.update(partition_table=(0x8000,0x1000),ota=(0x9000,0x2000))
@@ -195,14 +200,14 @@ def install(chip,esptool,table,app,table_path,app_path,backup_root,mac):
     for offset,path,_ in writes:command.extend((hex(offset),path))
     esptool.main(command,esp=chip)
     for offset,_,data in writes:
-        if chip.flash_md5sum(offset,len(data))!=hashlib.md5(data).hexdigest():raise ValueError('Written image failed independent verification. Use the saved recovery backup.')
+        if chip.flash_md5sum(offset,len(data))!=hashlib.md5(data).hexdigest():raise ValueError('Written image failed independent verification. '+recovery)
     after={name:chip.flash_md5sum(*region) for name,region in regions.items()}
     if before!=after:
         record.update(status='verification_failed',protected_region_md5_after=after);journal()
-        raise ValueError('An untouched region changed; use the saved recovery backup.')
+        raise ValueError('An untouched region changed. '+recovery)
     record['protected_region_md5_after']=after
     record.update(status='installed_verified',untouched_regions_verified=list(regions));journal()
-    print('PASS: ESP flash bytes verified; bootloader/NVS/XMOS preserved. Inspect player-info before audio. Backup: '+str(folder),flush=True)
+    print('PASS: ESP flash bytes verified; bootloader/NVS/XMOS preserved. Inspect player-info before audio. Operation files: '+str(folder),flush=True)
     return record
 
 
@@ -230,9 +235,10 @@ def build_plan(build_dir, profile):
                 requires_matching_xmos=True,hardware_verified=False)
 
 
-def flash_plan(plan,port,expected_mac,backup_root):
+def flash_plan(plan,port,expected_mac,backup_root,*,backup=False):
     """Explicit protected ESP-only action; never called by Studio's generic installer."""
     import re
+    if type(backup) is not bool:raise ValueError('Backup must be true or false')
     if not re.fullmatch('[0-9a-f]{12}',expected_mac):raise ValueError('Supply the exact expected board MAC')
     app=Path(plan['app']).read_bytes();table=Path(plan['table']).read_bytes()
     if hashlib.sha256(app).hexdigest()!=plan['app_sha256'] or hashlib.sha256(table).hexdigest()!=plan['table_sha256']:
@@ -252,7 +258,7 @@ def flash_plan(plan,port,expected_mac,backup_root):
             if esptool.cmds.detect_flash_size(chip)!='16MB':raise ValueError('Voice PE requires 16 MiB flash')
             chip.change_baud(3000000)
             return install(chip,esptool,table,app,
-                           plan['table'],plan['app'],backup_root,expected_mac)
+                           plan['table'],plan['app'],backup_root,expected_mac,backup=backup)
         finally:
             original=sys.exc_info()[0]
             try:
@@ -269,6 +275,7 @@ if __name__=='__main__':
     parser.add_argument('--build-dir',type=Path,required=True)
     parser.add_argument('--profile',required=True,choices=('voice-pe-16000-256-v1','voice-pe-48000-256-v1'))
     parser.add_argument('--flash',action='store_true')
+    parser.add_argument('--backup',action='store_true',help='Save a verified recovery backup before writing (default: off)')
     parser.add_argument('--port');parser.add_argument('--mac')
     parser.add_argument('--confirm-xmos-profile',help='Explicit acknowledgement of the separately verified matching XMOS image')
     args=parser.parse_args()
@@ -277,6 +284,6 @@ if __name__=='__main__':
         if not args.port or not args.mac or args.confirm_xmos_profile!=args.profile:
             parser.error('Flashing requires the exact port/MAC and --confirm-xmos-profile matching --profile')
         root=Path(__file__).resolve().parents[1]
-        flash_plan(plan,args.port,args.mac,root/'build/private/voice-pe-recovery')
+        flash_plan(plan,args.port,args.mac,root/'build/private/voice-pe-recovery',backup=args.backup)
     else:print(json.dumps(plan,indent=2))
 

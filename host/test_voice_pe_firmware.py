@@ -47,9 +47,24 @@ class VoiceFirmwareTests(unittest.TestCase):
         self.app=self.root/'app.bin';self.app.write_bytes(app())
         self.valid=patch.object(vpe,'verified_image');self.valid.start()
     def tearDown(self):self.valid.stop();self.tmp.cleanup()
-    def run_install(self,chip):
+    def run_install(self,chip,**options):
         esptool=SimpleNamespace(main=Mock(side_effect=chip.write))
-        return vpe.install(chip,esptool,self.table.read_bytes(),self.app.read_bytes(),self.table,self.app,self.root/'private','1020ba0697d4')
+        return vpe.install(chip,esptool,self.table.read_bytes(),self.app.read_bytes(),self.table,self.app,self.root/'private','1020ba0697d4',**({'backup':True}|options))
+    def test_backup_off_preserves_checks_without_recovery_binaries(self):
+        for migration in (False,True):
+            with self.subTest(migration=migration):
+                chip=Chip(migration)
+                result=self.run_install(chip,backup=False)
+                self.assertFalse(result['backup_requested']);self.assertEqual(result['files'],[])
+                self.assertEqual(result['status'],'installed_verified')
+                self.assertFalse(list((self.root/'private').rglob('*-before.bin')))
+                self.assertEqual(result['protected_region_md5'],result['protected_region_md5_after'])
+
+    def test_installer_default_is_no_backup(self):
+        chip=Chip();tool=SimpleNamespace(main=Mock(side_effect=chip.write))
+        result=vpe.install(chip,tool,self.table.read_bytes(),self.app.read_bytes(),self.table,self.app,self.root/'private','1020ba0697d4')
+        self.assertFalse(result['backup_requested']);self.assertEqual(result['files'],[])
+
     def test_stock_migration_is_backed_up_before_selective_writes(self):
         chip=Chip(True);before=bytes(chip.memory)
         result=self.run_install(chip)

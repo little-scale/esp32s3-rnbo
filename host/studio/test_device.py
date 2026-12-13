@@ -354,9 +354,33 @@ class FlashTests(unittest.TestCase):
     def tearDown(self):
         self.artifact_patch.stop(); self.root_patch.stop(); self.temporary.cleanup()
 
-    def upload(self): return self.bridge.flash(self.build, 'xiao', '/dev/test-esp', self.log.append)
+    def upload(self): return self.bridge.flash(self.build, 'xiao', '/dev/test-esp', self.log.append, backup=True)
     def receipt(self): return json.loads(next((self.root / 'uploads').glob('*/receipt.json')).read_bytes())
     def operations(self): return [cmd[cmd.index('watchdog_reset') + 1] for cmd in self.runner.commands]
+
+    def test_default_update_skips_backup_but_verifies_layout_readback_and_identity(self):
+        result = self.bridge.flash(self.build, 'xiao', '/dev/test-esp', self.log.append)
+        receipt = self.receipt()
+        self.assertEqual(receipt['result'], 'completed')
+        self.assertFalse(receipt['backup_requested']); self.assertIsNone(receipt['backup'])
+        self.assertFalse(list((self.root / 'uploads').glob('*/original-*.bin')))
+        self.assertTrue(receipt['readback_verified']); self.assertTrue(receipt['connected_identity_verified'])
+        self.assertEqual(result['device']['firmware_elf_sha256'], self.elf_hash)
+        self.assertEqual(self.operations(), ['flash_id','read_flash','flash_id','read_flash','write_flash','read_flash'])
+
+    def test_skipping_backup_does_not_allow_corrupt_readback(self):
+        self.runner.corrupt_readback = True
+        with self.assertRaisesRegex(d.DeviceError, 'readback differs; no recovery backup was requested'):
+            self.bridge.flash(self.build, 'xiao', '/dev/test-esp', self.log.append)
+        receipt=self.receipt()
+        self.assertEqual(receipt['result'],'failed'); self.assertFalse(receipt['readback_verified'])
+        self.assertIsNone(receipt['backup']); self.assertEqual(self.streams,[])
+
+    def test_invalid_backup_setting_never_opens_device(self):
+        for value in ('false', 1, None):
+            with self.assertRaisesRegex(ValueError, 'Backup'):
+                self.bridge.flash(self.build, 'xiao', '/dev/test-esp', self.log.append, backup=value)
+        self.assertEqual(self.runner.commands, []); self.assertEqual(self.streams, [])
 
     def test_app_only_backup_readback_identity_and_receipt(self):
         result = self.upload(); self.assertEqual(result['device']['firmware_elf_sha256'], self.elf_hash)

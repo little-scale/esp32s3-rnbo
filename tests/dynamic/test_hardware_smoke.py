@@ -41,6 +41,7 @@ class SmokeRunnerTests(unittest.TestCase):
         self.write_backup_info()
         self.commands = []
         self.writes = []
+        self.wrong_live_layout = False
         self.enumerations = []
         self.wrong_current = False
         self.lost_ack = False
@@ -96,7 +97,7 @@ class SmokeRunnerTests(unittest.TestCase):
             return {"panic": True}
         raise AssertionError(command)
 
-    def invoke(self, mute=False):
+    def invoke(self, mute=False, backup=True):
         outer = self
         class Connection:
             def __init__(self):
@@ -118,6 +119,9 @@ class SmokeRunnerTests(unittest.TestCase):
             other = types.SimpleNamespace(device="/dev/unrelated", serial_number="aabbccddeeff")
             return [port, port] if self.duplicate else [other, port]
         def flash(arguments, **kwargs):
+            if 'read_flash' in arguments:
+                Path(arguments[-1]).write_bytes(b'bad layout' if self.wrong_live_layout else self.table)
+                return subprocess.CompletedProcess(arguments,0)
             self.writes.append(arguments)
             kwargs["stdout"].write("app-only mock write\n")
             if self.flash_failure:
@@ -128,6 +132,8 @@ class SmokeRunnerTests(unittest.TestCase):
         serial_tools.list_ports = types.SimpleNamespace(comports=ports)
         arguments = ["--test-build", str(self.test), "--device-id", self.device,
                      "--backup", str(self.backup), "--out", str(self.output), "--timeout", "2"]
+        if not backup:
+            at=arguments.index('--backup');del arguments[at:at+2]
         if mute:
             arguments += ["--mute-current-instrument", "--current-build", str(self.current)]
         with ExitStack() as stack:
@@ -143,6 +149,20 @@ class SmokeRunnerTests(unittest.TestCase):
 
     def report(self):
         return json.loads((self.output / "hardware-smoke.json").read_text())
+
+    def test_no_backup_is_required_or_created(self):
+        self.backup.unlink()
+        self.assertEqual(self.invoke(backup=False),0)
+        self.assertIsNone(self.report()['backup_sha256'])
+        self.assertFalse(self.backup.exists())
+        self.assertEqual((self.output/'smoke-partition-check.bin').read_bytes(),self.table)
+
+    def test_backup_off_still_rejects_wrong_live_layout_before_writing(self):
+        self.wrong_live_layout=True
+        self.assertEqual(self.invoke(backup=False),1)
+        self.assertEqual(self.writes,[])
+        self.assertIn('Live partition table differs',self.report()['error'])
+        self.assertFalse(self.report()['flash_attempted'])
 
     def test_mixed_cases_complete_and_only_app_is_written_without_restoration(self):
         self.assertEqual(self.invoke(), 0)
@@ -188,8 +208,8 @@ class SmokeRunnerTests(unittest.TestCase):
         self.assertEqual(report["controls"]["last_status"]["volume"], 0)
         # One resolution to check the old instrument, a fresh one to write,
         # and another resolution after reset to receive the smoke results.
-        self.assertEqual(len(self.enumerations), 3)
-        self.assertIn("/dev/mock-2", self.writes[0])
+        self.assertEqual(len(self.enumerations), 4)
+        self.assertIn("/dev/mock-3", self.writes[0])
 
     def test_wrong_current_firmware_aborts_before_mutation(self):
         self.wrong_current = True

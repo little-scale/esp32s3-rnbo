@@ -25,7 +25,7 @@ available for supplied files.
 Listing and selection do not compile, connect to or flash a board. Selection
 checks the displayed bundle's hash again and asks you to refresh if it changed.
 Refreshing to a different build clears any earlier current selection and erase
-acknowledgement. The existing USB identity, backup and readback checks still
+acknowledgement. The existing USB identity and readback checks still
 apply when you explicitly start installation.
 
 For an ordinary single-runtime XIAO already running RNBO, select **Update player →
@@ -46,8 +46,9 @@ Update RNBO slot** instead; the ordinary updater rejects paired layouts.
 4. In step 3, confirm that the selected device will be erased and click
    **Erase & install player**. For a local build instead, select the board under
    **Build player from source**, confirm the erase, and click **Build, erase & install player**.
-5. Leave the unit connected through the full backup, erase, writing, readback
-   and startup checks. The complete backup can take several minutes.
+5. Leave **Back up existing flash before writing** unchecked for normal use.
+   Enable it only when you want a recovery copy. Leave the unit connected through
+   erase, writing, readback and startup checks. An optional full backup adds several minutes.
 6. Once the player is verified and running, choose **Load & play** to connect and load your `.rnbopkg` Main patch.
    Set up and pair Wi-Fi again if you want wireless package uploads.
 
@@ -66,8 +67,8 @@ For the AMOLED board, also see [Waveshare's flashing guide](https://docs.wavesha
 
 Choose **Update player**, select your USB device and firmware, then click
 **Update player firmware** or use **Build & update player**. This mode requires the
-existing RNBO partition table to match. It backs up and writes only the factory
-application; bootloader, layout, saved Main and Wi-Fi storage stay in place.
+existing RNBO partition table to match. It writes only the factory application
+and optionally backs it up when requested; bootloader, layout, saved Main and Wi-Fi storage stay in place.
 Use first install when switching from a different partition layout.
 
 Use **Load & play** to load a patch package after firmware installation.
@@ -107,17 +108,37 @@ Use trusted project firmware; integrity hashes do not authenticate its publisher
 ## Backup and verification
 
 The physical USB MAC, ESP32-S3 chip and 8 MiB XIAO / 16 MiB AMOLED flash capacity
-are checked before destructive work and again after backup. Update makes a
-3 MiB application backup. First install makes an 8/16 MiB complete backup before
-erase and writes only bootloader `0x0`, partition table `0x8000` and player
+are checked before destructive work and again immediately before writing.
+**Recovery backups are optional and off by default**, for both first install and
+updates, including builds from source. Enable the unchecked backup checkbox for
+that operation to save a 3 MiB application copy (update) or an 8/16 MiB full-flash
+copy (first install). The choice resets after use and when selecting another
+operation/device/firmware. First install erases and writes only bootloader `0x0`, partition table `0x8000` and player
 application `0x10000`. The board stays in download mode until image readbacks
 finish, so a missing or broken old application need not boot between operations.
 
-Private backups, bounded tool logs and receipts are retained beneath
+When requested, private backups are retained alongside bounded tool logs and receipts beneath
 `build/private/studio/uploads/<operation-id>/`. Full backups can contain
 credentials and other previous project data: keep them private. The operation's
-output identifies its receipt and backup. Failed erase/write operations are not
+receipt records `backup_requested` and either the backup path/hash or `null`.
+Skipping a backup does not skip image/layout, USB identity, write readback or startup checks. Failed erase/write operations are not
 automatically retried or labelled successful; an automatic rollback is not run.
+
+Historical recovery copies may also be found under
+`build/private/device-backups/`, `build/private/studio/overnight-player-restoration/`
+and `build/private/voice-pe-recovery/`. These are separate from firmware downloads
+in `build/dist/`. Existing flash-recovery binaries in this checkout were removed
+at the user's request on 14 December 2026 (63 files, 272.34 MiB); upload logs,
+receipts and build artifacts remain. Old receipts can therefore refer to deleted
+backups. The private deletion receipt is
+`build/private/flash-backup-cleanup-20261214.json`.
+
+Direct Studio API clients may supply `"backup": true`; an omitted value is false.
+Strings, numbers and null are rejected. Patch-package loading does not create
+flash backups. The protected Voice PE CLI similarly defaults off; use `--backup`
+for an explicit recovery copy. Existing hardware-test recovery copies supplied
+with `--backup <path>` remain supported but are no longer required; the runners
+check the live partition table before every application write.
 
 Success requires byte-hash readback verification, the expected running player
 firmware identity, advancing audio frames and clean runtime counters. First

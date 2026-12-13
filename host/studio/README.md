@@ -34,8 +34,10 @@ builds in a dropdown, and also supports supplied ZIPs and local source builds.
 Selection prepares the checked firmware; the separate Update/Install button
 flashes it. Refresh rechecks source freshness and marks stale builds unavailable.
 Select **First install / replace other firmware** for a blank unit or one
-running another project, then explicitly acknowledge the erase. A ROM-level
-full-flash backup precedes the erase; no RNBO connection is needed. **Update RNBO
+running another project, then explicitly acknowledge the erase. No RNBO
+connection is needed. Flash backups are optional and off by default; enable
+**Back up existing flash before writing** for a recovery copy on that operation.
+Identity, layout and readback verification still run with backups off. **Update RNBO
 player** keeps the existing RNBO layout, saved packages and Wi-Fi settings.
 See the [firmware guide](../../docs/firmware-uploader.md) for boot mode, full ZIPs,
 backup locations and the first-install steps.

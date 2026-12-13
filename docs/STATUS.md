@@ -1,5 +1,17 @@
 # Implementation status — native export migration
 
+**14 December 2026 — optional flash backups:** Studio first installs, firmware
+updates (ZIP/source and paired RNBO slot) and the protected Voice PE installer
+now default to no recovery backup. Studio offers unchecked, per-operation backup
+options; image, board/layout and write verification remain required. Historical
+flash-recovery binaries in this RNBO checkout were removed at the user's request
+(63 files, 272.34 MiB); logs and build artifacts were retained. Qualification
+runners accept optional existing backups and validate live partition tables.
+Computer-only regression tests cover both modes; no hardware was flashed for
+this change. All 290 RNBO-side and 12 companion checks pass. See the
+[firmware guide](firmware-uploader.md#backup-and-verification) and
+[verification record](../evidence/optional-flash-backups.json).
+
 **14 December 2026 — secondary AMOLED native 16 kHz player:** Studio and Max now
 offer explicit AMOLED 16 kHz / 256 selections alongside the default 44.1 kHz
 player. The isolated firmware retains ES8311 mono output and the normal UI,

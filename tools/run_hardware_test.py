@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: MIT
 """Run an isolated board-specific test application and restore the identified instrument.
 
-Writes only the application partition. A matching private full-flash backup and
-matching partition tables are required. Serial identity is resolved again after
+Writes only the application partition. Recovery backups are optional;
+matching live partition tables are always required. Serial identity is resolved again after
 each reset; the restoration attempt is in the same operation's finally block.
 """
 from __future__ import annotations
@@ -38,6 +38,36 @@ FLASH_BYTES = {"amoled": 0x1000000, "xiao": 0x800000}
 FAULT_COUNTERS = ("nonfinite", "write_errors", "dma_errors", "queue_errors", "module_errors",
                   "audio_heap_allocations", "audio_heap_frees", "late_platform_allocations",
                   "render_deadline_overruns")
+
+
+def optional_backup(path, device_key, board, table):
+    """Validate a deliberately supplied existing recovery copy; never create one."""
+    if path is None: return {}
+    if path.is_symlink() or not path.is_file():
+        raise ValueError('Expected an original private full-flash backup file')
+    backup=path.resolve(); info=read_json(backup.parent/'backup.json')
+    identities=[device_identity(info[key]) for key in ('mac','device_mac') if key in info]
+    if (not identities or any(value != device_key for value in identities)
+            or backup.stat().st_size != FLASH_BYTES[board] or sha(backup) != info.get('backup_sha256')
+            or info.get('backup_bytes',FLASH_BYTES[board]) != FLASH_BYTES[board]
+            or info.get('application_write_offset',0x10000) != 0x10000):
+        raise ValueError('Private recovery backup does not match this board')
+    with backup.open('rb') as stream:
+        stream.seek(0x8000)
+        if stream.read(len(table)) != table:
+            raise ValueError('Build and original partition tables must match')
+    return info
+
+
+def verify_live_partition(port, table, output, name):
+    """Read only the partition table, independently of recovery backup storage."""
+    path=output/(name+'-partition-check.bin')
+    with (output/(name+'-partition-check.log')).open('w') as log:
+        subprocess.run([sys.executable,'-m','esptool','--chip','esp32s3','--port',port,
+                        '--baud','921600','--after','no_reset','read_flash','0x8000',hex(len(table)),str(path)],
+                       stdout=log,stderr=subprocess.STDOUT,check=True,timeout=60)
+    if path.is_symlink() or path.read_bytes() != table:
+        raise ValueError('Live partition table differs from the reviewed build; no application write permitted')
 
 
 def device_identity(value):
@@ -230,7 +260,7 @@ def main():
                         help='Snapshot and verify current parameter values and Panic state; requires quiet startup')
     parser.add_argument('--restore-running-defaults', action='store_true',
                         help='XIAO only: require and restore automatic unpaused startup at 50%% with compiled defaults')
-    parser.add_argument("--backup", type=Path, required=True)
+    parser.add_argument("--backup", type=Path, help="Optional existing full-flash recovery copy; default: none")
     parser.add_argument("--pass-token", required=True, help="Exact test PASS marker on one complete log line")
     parser.add_argument("--timeout", type=float, default=120)
     parser.add_argument("--out", type=Path, required=True)
@@ -264,18 +294,10 @@ def main():
     module_source = restore['report'].get('prepared_export', {}).get('manifest', {}).get('source_tree_sha256')
     if running_defaults and not re.fullmatch('[0-9a-f]{64}', module_source or ''):
         raise ValueError('Running-default recovery requires a pinned module source identity')
-    backup = args.backup.resolve()
-    backup_info = read_json(backup.parent / "backup.json")
-    backup_ids = [device_identity(backup_info[k]) for k in ('mac', 'device_mac') if k in backup_info]
-    if (not backup_ids or any(value != device_key for value in backup_ids) or
-            backup.stat().st_size != FLASH_BYTES[args.board] or sha(backup) != backup_info["backup_sha256"] or
-            backup_info.get('backup_bytes', FLASH_BYTES[args.board]) != FLASH_BYTES[args.board] or
-            backup_info.get('application_write_offset', 0x10000) != 0x10000):
-        raise ValueError("Private recovery backup does not match this board")
-    original_prefix = backup.read_bytes()[:0x10000]
-    table = restore["partition"].read_bytes()
-    if test["partition"].read_bytes() != table or original_prefix[0x8000:0x8000+len(table)] != table:
-        raise ValueError("Test, instrument and original partition tables must match")
+    table = restore['partition'].read_bytes()
+    if test['partition'].read_bytes() != table:
+        raise ValueError('Test and instrument partition tables must match')
+    backup_info = optional_backup(args.backup, device_key, args.board, table)
     output = args.out.resolve()
     output.mkdir(parents=True)
     started = datetime.now(timezone.utc).isoformat()
@@ -324,6 +346,7 @@ def main():
         # Recheck immediately before each write. Never write bootloader/data.
         if sha(build["app"]) != build["report"]["artifacts"][str(build["app"].relative_to(ROOT))]["sha256"]:
             raise ValueError("Application changed before flash")
+        verify_live_partition(port(), table, output, filename)
         with (output / filename).open("w") as log:
             subprocess.run([sys.executable, "-m", "esptool", "--chip", "esp32s3", "--port", port(),
                             "--baud", "921600", "--after", "watchdog_reset", "write_flash", "0x10000",
@@ -473,7 +496,7 @@ def main():
                   "result": "passed" if error is None else "failed", "error": error,
                   "board": args.board, "flash_bytes": FLASH_BYTES[args.board],
                   "restore_policy": "running-defaults-startup50" if running_defaults else ("quiet-live-snapshot" if args.restore_live_controls else "explicit-parameter-replay"),
-                  "backup_sha256": backup_info['backup_sha256'], "restore_module_source_sha256": module_source,
+                  "backup_sha256": backup_info.get('backup_sha256'), "restore_module_source_sha256": module_source,
                   "device_id": args.device_id, "started_at_utc": started,
                   "completed_at_utc": datetime.now(timezone.utc).isoformat(),
                   "test_build_report_sha256": test["report_sha256"],

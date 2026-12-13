@@ -155,13 +155,15 @@ The confirmation acknowledges separately checked XMOS state; it is not an XMOS
 rate-change command. Do not run it against a guessed USB path or rate pair.
 
 The writer checks ESP32-S3 identity, security/encryption state and 16 MiB flash.
-Stock migration first makes an independently verified full ESP flash backup,
-checks every byte of the future filesystem is erased, and changes only table,
+Recovery backups are optional and off by default; append `--backup` to save an
+independently verified full ESP copy for stock migration, or an application/boot
+copy for updates. Stock migration checks every byte of the future filesystem
+is erased, and changes only table,
 OTA selection and application. Existing recognized project layouts get an
 app-only update, preserving the table/OTA selection and nonempty storage. NVS,
 PHY, bootloader and XMOS are protected. It never invokes chip erase. Recognized
-6d000/70000 NVS extents remain intact. Failed backups or unknown layouts stop
-before writing. These behaviours are tested with simulated flash only.
+6d000/70000 NVS extents remain intact. Unknown layouts, failed requested backups,
+or failed image/protected-region verification stop the operation. These behaviours are tested with simulated flash only.
 
 Private backups go to ignored `build/private/voice-pe-recovery`. The RNBO store
 uses separate NVS names and `rnbo-main*.pkg` filenames. It does not erase an

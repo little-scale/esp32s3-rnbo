@@ -760,26 +760,30 @@ class DeviceBridge:
             finally:
                 self._flashing.clear()
 
-    def flash(self, build_dir, board, port, log, *, expected_kind='legacy'):
-        return self._flash(build_dir, board, port, log, expected_kind=expected_kind, verifier=self._verifier)
+    def flash(self, build_dir, board, port, log, *, expected_kind='legacy', backup=False):
+        return self._flash(build_dir, board, port, log, expected_kind=expected_kind, verifier=self._verifier, backup=backup)
 
-    def flash_bundle(self, directory, board, port, log, *, expected_manifest_sha256, first_install=False):
+    def flash_bundle(self, directory, board, port, log, *, expected_manifest_sha256, first_install=False, backup=False):
         from host.studio.firmware import verify_staged
         def verify(path, profile):
             checked = verify_staged(path, profile)
             if checked['report_sha256'] != expected_manifest_sha256:
                 raise DeviceError('Firmware changed after selection; open the original ZIP again')
             return checked
-        return self._flash(directory, board, port, log, expected_kind='player', verifier=verify, first_install=first_install)
+        return self._flash(directory, board, port, log, expected_kind='player', verifier=verify, first_install=first_install, backup=backup)
 
-    def _flash(self, build_dir, board, port, log, *, expected_kind, verifier, first_install=False):
+    def _flash(self, build_dir, board, port, log, *, expected_kind, verifier, first_install=False, backup=False):
         """Update an application, or explicitly initialize a board from a full bundle.
 
-        Update preserves the matching layout and data. First install keeps a
-        complete private flash backup, then erases and writes only reviewed
+        Update preserves the matching layout and data. Backups are opt-in.
+        First install erases and writes only reviewed
         bootloader/table/application offsets. Neither mode automatically retries
         writes or requires the old application to speak the RNBO protocol.
         """
+        if type(backup) is not bool:
+            raise ValueError('Backup must be true or false')
+        backup_requested = backup
+        backup = None
         if self._board=='voice-pe' or board=='voice-pe':
             raise DeviceError('Voice PE requires its protected ESP-only installer; generic erase/install is not supported')
         if board not in FLASH_BYTES:
@@ -844,6 +848,7 @@ class DeviceBridge:
                            application_sha256=expected_app, partition_sha256=hashlib.sha256(table).hexdigest(),
                            application_write_offset=APP_OFFSET, application_partition_bytes=APP_CAPACITY,
                            commands=[], write_attempted=False, readback_verified=False,
+                           backup_requested=backup_requested, backup=None,
                            mode='first-install' if first_install else 'update', erase_attempted=False,
                            connected_identity_verified=False, result='in-progress')
 
@@ -931,25 +936,26 @@ class DeviceBridge:
             try:
                 save()
                 tool('flash_id', flash_size=True)
-                if first_install:
-                    log('Backing up the complete flash before first install; this can take several minutes')
-                    backup_bytes = FLASH_BYTES[board]
-                    backup = read_file('original-full-flash.bin', 0, backup_bytes, timeout=600)
-                else:
+                if not first_install:
                     partition = read_file('partition-before.bin', PARTITION_OFFSET, PARTITION_BYTES)
                     partition_matches(partition)
                     receipt['partition_before_sha256'] = sha(partition)
-                    backup_bytes = APP_CAPACITY
-                    backup = read_file('original-application-3MiB.bin', APP_OFFSET, backup_bytes)
-                receipt['backup'] = dict(path=str(backup), bytes=backup_bytes, sha256=sha(backup))
+                if backup_requested:
+                    backup_bytes = FLASH_BYTES[board] if first_install else APP_CAPACITY
+                    log('Backing up existing flash before writing; this can take several minutes')
+                    backup = read_file('original-full-flash.bin' if first_install else 'original-application-3MiB.bin',
+                                       0 if first_install else APP_OFFSET, backup_bytes, timeout=600 if first_install else 180)
+                    receipt['backup'] = dict(path=str(backup), bytes=backup_bytes, sha256=sha(backup))
+                else:
+                    log('Flash backup skipped (not requested)')
                 save()
-                # Re-probe identity/capacity and layout after the backup, then
+                # Re-probe identity/capacity and layout immediately before writing;
                 # resolve the same USB MAC immediately before the only write.
                 tool('flash_id', flash_size=True)
                 if not first_install:
                     final_partition = read_file('partition-prewrite.bin', PARTITION_OFFSET, PARTITION_BYTES)
                     partition_matches(final_partition)
-                if sha(backup) != receipt['backup']['sha256']:
+                if backup is not None and sha(backup) != receipt['backup']['sha256']:
                     raise DeviceError('The recovery backup changed before writing')
                 if first_install:
                     receipt['erase_attempted'] = True
@@ -960,14 +966,16 @@ class DeviceBridge:
                     read_boot = read_file('bootloader-readback.bin', 0, len(boot_bytes))
                     read_table = read_file('partition-readback.bin', PARTITION_OFFSET, len(table))
                     if sha(read_boot) != boot_hash or read_table.read_bytes() != table:
-                        raise DeviceError('Bootloader or partition readback differs; the complete recovery backup is retained')
+                        raise DeviceError('Bootloader or partition readback differs; ' +
+                                          ('recovery backup retained at ' + str(backup) if backup else 'no recovery backup was requested'))
                     receipt['bootloader_readback_sha256'] = sha(read_boot)
                     receipt['partition_readback_sha256'] = sha(read_table)
                 else:
                     tool('write_flash', (hex(APP_OFFSET), staged_app), timeout=180, writing=True)
                 readback = read_file('application-readback.bin', APP_OFFSET, len(initial_app), resume=first_install)
                 if sha(readback) != expected_app:
-                    raise DeviceError('Uploaded application readback differs; the original backup is retained at ' + str(backup))
+                    raise DeviceError('Uploaded application readback differs; ' +
+                                      ('recovery backup retained at ' + str(backup) if backup else 'no recovery backup was requested'))
                 receipt['readback_verified'] = True
                 receipt['readback_sha256'] = sha(readback)
                 unchanged()

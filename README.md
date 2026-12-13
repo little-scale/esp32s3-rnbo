@@ -24,8 +24,9 @@ includes the abstraction, scripts, example and help patch. See the [export guide
 
 Studio's [player firmware uploader](docs/firmware-uploader.md) supports prebuilt
 firmware ZIPs, ordinary updates, and an explicit first-install mode for units
-running other firmware. First install makes a full backup and erases the unit;
-normal patch-package uploads remain separate.
+running other firmware. First install erases the unit. Flash backups are
+optional and off by default; enable the backup checkbox when needed. Image,
+board and write verification always run. Normal patch-package uploads remain separate.
 
 Both boards share the same module ABI and player code: **Seeed XIAO ESP32-S3**
 with stereo I²S, and **Waveshare ESP32-S3 Touch AMOLED 1.8 V2** with its display,

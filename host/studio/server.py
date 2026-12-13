@@ -124,6 +124,13 @@ def build_settings(data):
                 board=board, profile=profile['id'], sample_rate=profile['sample_rate'],role=role, initial_volume=volume, arena_bytes=arena)
 
 
+def backup_requested(data):
+    value = data.get('backup', False)
+    if type(value) is not bool:
+        raise ValueError('Backup must be true or false')
+    return value
+
+
 def first_install_requested(data):
     mode = data.get('mode', 'update')
     if mode not in ('update', 'first-install'):
@@ -647,10 +654,12 @@ class Studio:
 
     def start_dual(self, data):
         action = data.get('action')
+        if action == 'update': backup = backup_requested(data)
         allowed = {'inspection', 'port', 'action', 'rate'}
         if action == 'update': allowed.add('app_sha256')
         if action == 'upload': allowed.add('job_id')
-        if (action not in ('rnbo','synthdef','update','upload') or set(data) != allowed
+        supplied = set(data) - ({'backup'} if action == 'update' else set())
+        if (action not in ('rnbo','synthdef','update','upload') or supplied != allowed
                 or type(data.get('rate')) is not int or data['rate'] not in (16000,44100)
                 or not all(isinstance(data.get(k), str) and 0 < len(data[k]) <= 256
                            for k in ('inspection','port'))):
@@ -662,7 +671,7 @@ class Studio:
                 raise ValueError(options.get('reason', 'Build the matching pair first'))
             if data['app_sha256'] != options['app_sha256']:
                 raise ValueError('The reviewed RNBO build changed; refresh before updating')
-            values['app_sha256'] = data['app_sha256']
+            values.update(app_sha256=data['app_sha256'], backup=backup)
         elif action == 'upload':
             package = self.artifact(data['job_id'])
             parsed = player_package.parse(package.read_bytes())
@@ -716,7 +725,8 @@ class Studio:
     def start_firmware_upload(self, data):
         identity, port = data.get('id'), data.get('port')
         first_install = first_install_requested(data)
-        if (not {'id','port'} <= set(data) <= {'id','port','mode','erase_confirmed'} or not isinstance(identity, str)
+        backup = backup_requested(data)
+        if (not {'id','port'} <= set(data) <= {'id','port','mode','erase_confirmed','backup'} or not isinstance(identity, str)
                 or not re.fullmatch(r'[0-9a-f]{32}', identity) or not isinstance(port, str)
                 or not 0 < len(port) <= 256 or any(ord(c) < 32 for c in port)):
             raise ValueError('Choose a firmware ZIP and one USB device')
@@ -736,14 +746,14 @@ class Studio:
             job_id = uuid.uuid4().hex
             board = item['public']['board']
             self.jobs[job_id] = dict(id=job_id, state='uploading', stage='Checking USB board', log='', error=None,
-                result=dict(kind='player', origin='firmware-file', board=board, first_install=first_install),
+                result=dict(kind='player', origin='firmware-file', board=board, first_install=first_install, backup_requested=backup),
                 _build=None, _settings={'board': board})
             self.job_thread = threading.Thread(target=self.upload_firmware,
-                args=(job_id, item['directory'], board, port, item['manifest_sha256'], first_install), daemon=True)
+                args=(job_id, item['directory'], board, port, item['manifest_sha256'], first_install, backup), daemon=True)
             self.job_thread.start()
         return self.job(job_id)
 
-    def upload_firmware(self, identity, directory, board, port, manifest_sha256, first_install=False):
+    def upload_firmware(self, identity, directory, board, port, manifest_sha256, first_install=False, backup=False):
         try:
             if self.network_bridge:
                 self.network_bridge.disconnect()
@@ -752,7 +762,7 @@ class Studio:
                 self.log(identity, str(value) + '\n')
                 self.update(identity, stage=str(value))
             self.bridge.flash_bundle(directory, board, port, progress, expected_manifest_sha256=manifest_sha256,
-                first_install=first_install)
+                first_install=first_install, backup=backup)
             self.update(identity, state='done', stage='Player firmware verified and running')
         except Exception as error:
             self.log(identity, str(error) + '\n')
@@ -762,7 +772,8 @@ class Studio:
 
     def start_install(self, data):
         first_install = first_install_requested(data)
-        if set(data) - {'board','port','mode','erase_confirmed'}:
+        backup = backup_requested(data)
+        if set(data) - {'board','port','mode','erase_confirmed','backup'}:
             raise ValueError('Unexpected player installation settings')
         if first_install and (not isinstance(data.get('port'),str) or not 0 < len(data['port']) <= 256
                 or any(ord(c)<32 for c in data['port'])):
@@ -780,11 +791,11 @@ class Studio:
             identity = uuid.uuid4().hex
             self.jobs[identity] = dict(id=identity, state='building', stage='Building stable player', log='', error=None,
                 result=None, _settings={'board': board}, _build=None)
-            self.job_thread = threading.Thread(target=self.install, args=(identity, board, data.get('port'), first_install), daemon=True)
+            self.job_thread = threading.Thread(target=self.install, args=(identity, board, data.get('port'), first_install, backup), daemon=True)
             self.job_thread.start()
         return self.job(identity)
 
-    def install(self, identity, board, port, first_install=False):
+    def install(self, identity, board, port, first_install=False, backup=False):
         try:
             # The fixed build tool verifies pinned sources and incrementally
             # rebuilds if they changed. Never trust a cached report alone.
@@ -797,7 +808,7 @@ class Studio:
             checked = artifacts(build, board)
             if checked['report'].get('player') is not True:
                 raise ValueError('The build is not a stable player')
-            self.update(identity, _build=build, result=dict(kind='player', board=board, first_install=first_install), state='uploading',
+            self.update(identity, _build=build, result=dict(kind='player', board=board, first_install=first_install, backup_requested=backup), state='uploading',
                         stage='Installing stable player')
             if self.network_bridge: self.network_bridge.disconnect()
             self.active_bridge = self.bridge
@@ -805,9 +816,9 @@ class Studio:
                 directory = PRIVATE / 'firmware' / uuid.uuid4().hex
                 staged = firmware.stage(firmware.create(build, board), directory)
                 self.bridge.flash_bundle(directory, board, port, lambda text: self.log(identity, str(text) + '\n'),
-                    expected_manifest_sha256=staged['report_sha256'], first_install=True)
+                    expected_manifest_sha256=staged['report_sha256'], first_install=True, backup=backup)
             else:
-                self.bridge.flash(build, board, port, lambda text: self.log(identity, str(text) + '\n'), expected_kind='player')
+                self.bridge.flash(build, board, port, lambda text: self.log(identity, str(text) + '\n'), expected_kind='player', backup=backup)
             self.update(identity, state='done', stage='Stable player installed')
         except Exception as error:
             self.log(identity, '\n' + str(error) + '\n')

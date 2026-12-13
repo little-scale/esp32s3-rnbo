@@ -96,8 +96,9 @@
         <p class="hint">Inspection selects the installed rate. Changing this review does not change the board’s rate; both installed apps and the Main package must match.</p>
         <h3>RNBO player update</h3><p id="dual-build" class="hint" role="status">Checking the matching local build…</p>
         <button id="dual-review" class="quiet" type="button">Refresh build review</button>
+        <label class="firmware-consent"><input id="dual-backup" type="checkbox" autocomplete="off"><span>Back up existing RNBO flash before updating (optional, off by default).</span></label>
         <button id="dual-update" class="secondary wide" type="button" disabled>Update RNBO slot</button>
-        <p class="hint">Updates only RNBO, with backups and readback checks. It restores the previous engine selection. Initial pairing and changing the pair’s sample rate use the companion guarded commissioning tools; do not use First install on a pair.</p>
+        <p class="hint">Updates only RNBO. Readback checks always run; backups are optional. It restores the previous engine selection. Initial pairing and changing the pair’s sample rate use the companion guarded commissioning tools; do not use First install on a pair.</p>
         <h3>Load this Main package</h3><p id="dual-package" class="hint">Compile or open a genuine package at the pair’s rate / 256 frames.</p>
         <button id="dual-upload" class="primary wide" type="button" disabled>Start RNBO &amp; load package</button>
         <p class="hint">USB only. The package is checked before any runtime switch. Once RNBO is selected, use Load &amp; play to connect for live controls or Wi-Fi setup.</p>
@@ -114,6 +115,8 @@
           <h3 id="firmware-action-title">3. Review and flash</h3>
           <p id="firmware-note" class="hint"></p>
           <label id="firmware-erase-label" class="firmware-consent" hidden><input id="firmware-erase" type="checkbox"><span>I understand this erases the selected USB device, including its firmware, saved patches and Wi-Fi settings.</span></label>
+          <label class="firmware-consent"><input id="firmware-backup" type="checkbox" autocomplete="off"><span>Back up existing flash before writing (optional, off by default).</span></label>
+          <p class="hint">Backups take extra time and disk space: 8–16 MiB for first install, or 3 MiB for an update. Firmware verification always runs.</p>
           <button id="flash-firmware" class="primary wide" type="button" aria-describedby="firmware-next" disabled>Flash player</button>
           <p id="firmware-next" class="hint" role="status"></p>
         </div>

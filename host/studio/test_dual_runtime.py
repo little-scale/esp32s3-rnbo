@@ -25,7 +25,7 @@ class HelperTests(unittest.TestCase):
         self.dual.device_lock.side_effect = lambda *a: nullcontext()
         self.dual.wait_port.return_value = TARGET['port']
         self.dual.boot.side_effect = lambda board, engine, *args: setattr(self, 'engine', engine)
-        self.apps = Mock(ROOT=Path('/companion'))
+        self.apps = Mock(ROOT=Path('/companion'), OPTIONAL_UPDATE_BACKUPS=True)
         self.apps.load_targets.return_value = (b'synth', b'rnbo')
 
     def call(self, action, **kw):
@@ -100,8 +100,19 @@ class HelperTests(unittest.TestCase):
         command=runner.call_args.args[0]
         self.assertIn('update',command);self.assertEqual(command[command.index('--engine')+1],'rnbo')
         self.assertNotIn('setup',command);self.assertNotIn('erase_flash',command)
+        self.assertNotIn('--backup',command)
         self.assertTrue(result['updated']);self.assertEqual(result['engine'],'synthdef')
         self.dual.boot.assert_not_called()
+
+    def test_paired_backup_opt_in_and_old_companion_rejection(self):
+        runner=Mock(return_value=subprocess.CompletedProcess([],0,stdout='verified',stderr=''))
+        self.call('update',expected_engine='synthdef',app_sha256=hashlib.sha256(b'rnbo').hexdigest(),backup=True,runner=runner)
+        self.assertIn('--backup',runner.call_args.args[0])
+        self.apps.OPTIONAL_UPDATE_BACKUPS=False
+        self.dual.fade.reset_mock();runner.reset_mock()
+        with self.assertRaisesRegex(ValueError,'optional flash backups'):
+            self.call('update',expected_engine='synthdef',app_sha256=hashlib.sha256(b'rnbo').hexdigest(),runner=runner)
+        self.dual.fade.assert_not_called();runner.assert_not_called()
 
 
 class AdapterTests(unittest.TestCase):
@@ -152,6 +163,17 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.studio.job(result['id'])['state'],'done')
         self.studio.paired_xiao.perform.assert_called_once_with('token',TARGET['port'],'rnbo',rate=16000)
         self.assertFalse(self.studio.worker.locked())
+
+    def test_paired_update_backups_default_off_and_validate_type(self):
+        self.studio.paired_xiao.options.return_value=dict(available=True,app_sha256='a'*64)
+        data=dict(action='update',inspection='token',port=TARGET['port'],rate=16000,app_sha256='a'*64)
+        for invalid in (None,1,'false'):
+            with self.assertRaisesRegex(ValueError,'Backup'):self.studio.start_dual(dict(data,backup=invalid))
+        for requested in (None,True):
+            self.studio.paired_xiao.perform.reset_mock()
+            self.studio.start_dual(data if requested is None else dict(data,backup=requested))
+            self.studio.job_thread.join(2)
+            self.assertIs(self.studio.paired_xiao.perform.call_args.kwargs['backup'],requested is True)
 
     def test_changed_build_rejects_before_thread_and_wrong_rate_package_never_switches(self):
         self.studio.paired_xiao.options.return_value=dict(available=True,app_sha256='a'*64)

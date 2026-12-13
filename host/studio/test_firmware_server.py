@@ -63,7 +63,20 @@ class FirmwareServerTests(unittest.TestCase):
         args, kwargs = self.calls[0]
         self.assertEqual(args[1:3], ('xiao', 'test-port'))
         self.assertEqual(kwargs['expected_manifest_sha256'], self.studio.firmwares[item['id']]['manifest_sha256'])
+        self.assertFalse(kwargs['backup'])
         self.assertFalse(self.studio.worker.locked())
+
+    def test_backup_opt_in_and_invalid_values(self):
+        item=self.studio.import_firmware(payload())
+        for value in ('false',1,None):
+            with self.assertRaisesRegex(ValueError,'Backup'):
+                self.studio.start_firmware_upload(dict(id=item['id'],port='test-port',backup=value))
+            with self.assertRaisesRegex(ValueError,'Backup'):
+                self.studio.start_install(dict(board='xiao',port='test-port',backup=value))
+        self.assertEqual(self.calls,[])
+        self.studio.start_firmware_upload(dict(id=item['id'],port='test-port',backup=True))
+        self.studio.job_thread.join(2)
+        self.assertTrue(self.calls[0][1]['backup'])
 
     def test_busy_shutdown_wrong_target_and_changed_files_prevent_upload(self):
         item = self.studio.import_firmware(payload())
@@ -116,9 +129,9 @@ class FirmwareBridgeTests(unittest.TestCase):
         self.directory = self.fixture.root/'build/bundle'
         self.checked = f.stage(zipped(value), self.directory)
 
-    def flash(self):
+    def flash(self, **options):
         return self.fixture.bridge.flash_bundle(self.directory,'xiao','/dev/test-esp',self.fixture.log.append,
-            expected_manifest_sha256=self.checked['report_sha256'])
+            expected_manifest_sha256=self.checked['report_sha256'], **({'backup':True} | options))
 
     def test_real_bridge_retains_app_backup_single_write_readback_and_running_identity(self):
         result=self.flash()
@@ -213,9 +226,23 @@ class FactoryBridgeTests(unittest.TestCase):
         self.checked=f.stage(zipped(files(board,fixture.elf_hash,full=True)),self.directory)
         self.board=board;self.tool=tool
 
-    def flash(self):
+    def flash(self, **options):
         return self.fixture.bridge.flash_bundle(self.directory,self.board,'/dev/test-esp',self.fixture.log.append,
-            expected_manifest_sha256=self.checked['report_sha256'],first_install=True)
+            expected_manifest_sha256=self.checked['report_sha256'],first_install=True, **({'backup':True} | options))
+
+    def test_first_install_without_backup_still_verifies_all_written_regions(self):
+        for board in ('xiao','amoled'):
+            with self.subTest(board=board):
+                self.setup_board(board)
+                self.flash(backup=False)
+                receipt=self.fixture.receipt()
+                self.assertFalse(receipt['backup_requested']); self.assertIsNone(receipt['backup'])
+                self.assertTrue(receipt['readback_verified']); self.assertTrue(receipt['connected_identity_verified'])
+                self.assertIn('bootloader_readback_sha256',receipt)
+                self.assertIn('partition_readback_sha256',receipt)
+                self.assertFalse(list((self.fixture.root/'uploads').glob('*/original-*.bin')))
+                self.fixture.bridge.disconnect()
+                if board == 'xiao': self.fixture.tearDown(); self.fixture.setUp()
 
     def test_first_install_backs_up_entire_unit_and_verifies_three_fixed_regions(self):
         for board in ('xiao','amoled'):

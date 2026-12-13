@@ -83,7 +83,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--test-build", type=Path, required=True)
     parser.add_argument("--device-id", required=True)
-    parser.add_argument("--backup", type=Path, required=True)
+    parser.add_argument("--backup", type=Path, help="Optional existing full-flash recovery copy; default: none")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--timeout", type=float, default=60)
     parser.add_argument("--complete-fault-line",action="store_true",help="Capture the remainder of a fault line before recording failure")
@@ -104,23 +104,10 @@ def main(argv=None):
     if test["report"].get("format") != "rnbo-hardware-smoke-build-v1":
         raise ValueError("Expected a hardware smoke build report")
     current = artifacts(args.current_build.resolve(), args.board) if args.current_build else None
-    if args.backup.is_symlink() or not args.backup.is_file():
-        raise ValueError("Expected an original private full-flash backup file")
-    backup = args.backup.resolve()
-    backup_info = hardware.read_json(backup.parent / "backup.json")
-    identities = [device_identity(backup_info[key]) for key in ("mac", "device_mac") if key in backup_info]
-    if (not identities or any(value != device_key for value in identities)
-            or backup.stat().st_size != hardware.FLASH_BYTES[args.board]
-            or sha(backup) != backup_info.get("backup_sha256")
-            or backup_info.get("backup_bytes", hardware.FLASH_BYTES[args.board]) != hardware.FLASH_BYTES[args.board]
-            or backup_info.get("application_write_offset", 0x10000) != 0x10000):
-        raise ValueError("Private full-flash backup does not match this board")
-    table = test["partition"].read_bytes()
-    with backup.open("rb") as stream:
-        stream.seek(0x8000)
-        original_table = stream.read(len(table))
-    if table != original_table or (current and current["partition"].read_bytes() != table):
-        raise ValueError("Smoke, current and original partition tables must match")
+    table = test['partition'].read_bytes()
+    backup_info = hardware.optional_backup(args.backup, device_key, args.board, table)
+    if current and current['partition'].read_bytes() != table:
+        raise ValueError('Smoke and current partition tables must match')
 
     # Importing pyserial does not enumerate/open USB. All access occurs below,
     # after the complete static artifact/backup checks.
@@ -199,6 +186,7 @@ def main(argv=None):
         checked = artifacts(args.test_build.resolve(), args.board)
         if checked["report_sha256"] != test["report_sha256"] or checked["partition"].read_bytes() != table:
             raise ValueError("Smoke build changed before flash")
+        hardware.verify_live_partition(port(), table, output, 'smoke')
         selected_port = port()
         with (output / "flash.log").open("w") as log:
             flash_attempted = True
@@ -218,7 +206,7 @@ def main(argv=None):
         serial_log.write_bytes(captured)
         report = {"format": "rnbo-hardware-smoke-run-v1", "result": "completed" if error is None else "failed",
                   "error": error, "board": args.board, "flash_bytes": hardware.FLASH_BYTES[args.board],
-                  "device_id": device_key, "backup_sha256": backup_info["backup_sha256"],
+                  "device_id": device_key, "backup_sha256": backup_info.get("backup_sha256"),
                   "started_at_utc": started, "completed_at_utc": datetime.now(timezone.utc).isoformat(),
                   "test_build_report_sha256": test["report_sha256"], "test_elf_sha256": test["elf_sha256"],
                   "test_app_sha256": sha(test["app"]), "partition_table_sha256": sha(test["partition"]),

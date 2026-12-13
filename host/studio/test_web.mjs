@@ -412,7 +412,7 @@ test('board selection only affects explicit player installation, not a compiled 
   app.get('board').value = 'amoled'; await app.get('board').fire('change');
   assert.equal(app.get('upload').disabled, true);
   await app.get('install-player').fire('click');
-  assert.deepEqual(app.calls.find(c => c.path === '/api/install-player').body, {board:'amoled',port:'test-port'});
+  assert.deepEqual(app.calls.find(c => c.path === '/api/install-player').body, {board:'amoled',port:'test-port',backup:false});
   await app.get('task-play').fire('click');
   assert.equal(app.get('upload').disabled, false);
 });
@@ -722,9 +722,29 @@ test('firmware ZIP opens independently of patch compilation and flashes only on 
   assert.equal(app.get('transport-choice').hidden,true);
   assert.equal(app.get('usb-connection').hidden,false);
   await app.get('flash-firmware').fire('click');
-  assert.deepEqual(app.calls.find(c=>c.path==='/api/firmware/upload').body,{id:'f'.repeat(32),port:'test-port'});
+  assert.deepEqual(app.calls.find(c=>c.path==='/api/firmware/upload').body,{id:'f'.repeat(32),port:'test-port',backup:false});
   assert.match(app.get('firmware-status').textContent,/verified and running/);
   assert.equal(app.calls.some(c=>c.path==='/api/build'||c.path==='/api/install-player'||c.path==='/api/upload'),false);
+});
+
+test('firmware backups default off, opt in once, and reset for the next install', async () => {
+  const app=await openStudio();
+  await app.get('task-update').fire('click');
+  assert.equal(app.get('firmware-backup').checked,false);
+  app.get('firmware-file').files=[{name:'player.zip',size:1,arrayBuffer:async()=>new Uint8Array([1]).buffer}];
+  await app.get('firmware-file').fire('change');
+  app.get('firmware-backup').checked=true;
+  await app.get('flash-firmware').fire('click');
+  assert.equal(app.calls.find(c=>c.path==='/api/firmware/upload').body.backup,true);
+  assert.equal(app.get('firmware-backup').checked,false);
+  app.get('board').value='xiao';await app.get('board').fire('change');
+  app.get('firmware-backup').checked=true;
+  await app.get('install-player').fire('click');
+  assert.equal(app.calls.find(c=>c.path==='/api/install-player').body.backup,true);
+  assert.equal(app.get('firmware-backup').checked,false);
+  app.get('firmware-backup').checked=true;
+  await app.get('task-first-install').fire('click');
+  assert.equal(app.get('firmware-backup').checked,false);
 });
 
 test('bad firmware selections invalidate older firmware while preserving an open patch package', async () => {
@@ -767,7 +787,7 @@ test('first install works without RNBO connection and requires a fresh erase ack
   assert.equal(app.backend.device,null,'no RNBO handshake is needed before flashing');
   await app.get('flash-firmware').fire('click');
   assert.deepEqual(app.calls.find(c=>c.path==='/api/firmware/upload').body,
-    {id:'f'.repeat(32),port:'test-port',mode:'first-install',erase_confirmed:true});
+    {id:'f'.repeat(32),port:'test-port',mode:'first-install',erase_confirmed:true,backup:false});
   assert.equal(app.get('firmware-erase').checked,false);
   assert.equal(app.get('flash-firmware').disabled,true);
   app.get('firmware-erase').checked=true;await app.get('firmware-erase').fire('change');
@@ -793,7 +813,7 @@ test('failed USB handshake leads to first install with current AMOLED firmware',
   assert.match(app.get('firmware-next').textContent,/AMOLED.*test-port/);
   await app.get('flash-firmware').fire('click');
   assert.deepEqual(app.calls.find(c=>c.path==='/api/firmware/upload').body,
-    {id:'e'.repeat(32),port:'test-port',mode:'first-install',erase_confirmed:true});
+    {id:'e'.repeat(32),port:'test-port',mode:'first-install',erase_confirmed:true,backup:false});
   assert.equal(app.calls.filter(c=>c.path==='/api/connect').length,1);
   assert.match(app.get('firmware-status').textContent,/Choose Load & play/);
 });
@@ -832,7 +852,7 @@ test('source first install also needs acknowledgement; update-only ZIP cannot in
   assert.equal(app.get('install-player').disabled,false);
   await app.get('install-player').fire('click');
   assert.deepEqual(app.calls.find(c=>c.path==='/api/install-player').body,
-    {board:'xiao',port:'test-port',mode:'first-install',erase_confirmed:true});
+    {board:'xiao',port:'test-port',mode:'first-install',erase_confirmed:true,backup:false});
   assert.equal(app.get('firmware-erase').checked,false);
 });
 
@@ -849,7 +869,7 @@ test('current firmware dropdown stages the exact selected board without building
   assert.equal(app.get('flash-firmware').disabled,false);
   assert.equal(app.calls.some(c=>['/api/install-player','/api/build','/api/firmware/upload','/api/connect'].includes(c.path)),false);
   await app.get('flash-firmware').fire('click');
-  assert.deepEqual(app.calls.find(c=>c.path==='/api/firmware/upload').body,{id:'e'.repeat(32),port:'test-port'});
+  assert.deepEqual(app.calls.find(c=>c.path==='/api/firmware/upload').body,{id:'e'.repeat(32),port:'test-port',backup:false});
 });
 
 test('refreshing a changed current build clears the old selection and erase consent',async()=>{
@@ -925,8 +945,18 @@ test('paired updates pin the reviewed image; target change invalidates inspectio
   await app.get('dual-inspect').fire('click');assert.equal(app.get('dual-upload').disabled,true);
   await app.get('dual-update').fire('click');
   assert.equal(app.calls.find(c=>c.path==='/api/dual/action').body.app_sha256,'a'.repeat(64));
+  assert.equal(app.calls.find(c=>c.path==='/api/dual/action').body.backup,false);
   await app.get('dual-inspect').fire('click');await app.get('port').fire('change');
   assert.equal(app.get('dual-update').disabled,true);assert.equal(app.get('dual-board-id').value,'');
+});
+
+test('paired RNBO slot backup is also a one-operation opt-in',async()=>{
+  const app=await openStudio();await app.get('task-dual').fire('click');await settle();
+  await app.get('dual-inspect').fire('click');
+  assert.equal(app.get('dual-backup').checked,false);
+  app.get('dual-backup').checked=true;await app.get('dual-update').fire('click');
+  assert.equal(app.calls.find(c=>c.path==='/api/dual/action').body.backup,true);
+  assert.equal(app.get('dual-backup').checked,false);
 });
 
 test('matching native16 package can use paired upload and failures require a fresh inspection',async()=>{

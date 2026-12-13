@@ -72,8 +72,8 @@ and inspect the device before retrying a failed firmware operation.
 The **RNBO player update** review shows the current same-rate image size and
 SHA256. **Refresh build review** only checks local files. After inspecting the
 board, **Update RNBO slot** invokes the companion's existing guarded updater for
-RNBO only. It backs up the old application and boot records, verifies readback
-and protected regions, preserves SynthDef/storage/settings and restores the
+RNBO only. It optionally backs up the old application and boot records, always
+verifies readback and protected regions, preserves SynthDef/storage/settings and restores the
 previously selected engine. It does not install a bootloader, replace the table,
 erase flash or update SynthDef. A stale review or oversized image rejects.
 
@@ -99,6 +99,15 @@ Studio looks beside this checkout for `WaveShareAmoled18-synthdef` or
 elsewhere. Its original `build/host/private/dual-apps/<MAC>/installed-apps.json`
 and backups stay in that checkout. Do not invent or copy an inventory for an
 unknown board. No private inventory or credential data is served by Studio.
+
+RNBO slot updates default to **no recovery backup**. Select **Back up existing
+RNBO flash before updating** for a one-operation opt-in; the checkbox resets
+after use. The companion's `dual_apps.py update` also defaults off and accepts
+`--backup`. Image/readback checks, protected flash verification and restoration
+of the previous engine selection still run. Current companion tools must expose
+`OPTIONAL_UPDATE_BACKUPS` ([companion change 55f49f9](https://github.com/little-scale/esp32s3-synthdef/commit/55f49f9)); older tools are rejected before fading/restarting the
+board rather than silently taking a backup. Initial pairing remains a separate
+companion commissioning operation with its own full recovery step.
 
 **Initial pairing and changing the pair between 44.1 and 16 kHz remain in the
 companion commissioning tools.** See its
