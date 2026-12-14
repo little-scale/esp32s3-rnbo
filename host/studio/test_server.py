@@ -298,6 +298,23 @@ class HTTPTests(unittest.TestCase):
                 action.assert_called_once_with(data,**({'scan':True} if path.endswith('/scan') else {}))
                 action.reset_mock()
 
+    def test_saved_install_wifi_routes_require_csrf_and_only_return_metadata(self):
+        studio=self.server.studio
+        headers={'Content-Type':'application/json','X-Studio-Token':studio.token}
+        public={'configured':True,'ssid':'Fixture LAN','open_network':False}
+        with patch.object(studio.install_wifi_store,'public',return_value=public):
+            code,raw,_=self.request('/api/install-wifi')
+            self.assertEqual(code,200);self.assertNotIn('password',json.loads(raw))
+        with patch.object(studio,'save_install_wifi',return_value=public) as action:
+            for route,data in (('/api/install-wifi/save',dict(ssid='Fixture LAN',password='fixture-only',keep_password=False)),
+                               ('/api/install-wifi/forget',{})):
+                code,_,_=self.request(route,data,headers={'Content-Type':'application/json'})
+                self.assertEqual(code,400);action.assert_not_called()
+                code,raw,_=self.request(route,data,headers=headers)
+                self.assertEqual(code,200);self.assertNotIn('fixture-only',raw.decode())
+                action.assert_called_once_with(data,**({'forget':True} if route.endswith('/forget') else {}))
+                action.reset_mock()
+
     def test_firmware_http_open_is_read_only_and_flashing_requires_session_token(self):
         from test_firmware import payload
         studio=self.server.studio

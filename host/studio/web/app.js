@@ -14,6 +14,7 @@
     portSerials: new Map(), portsInitialized: false,
     wifi: {}, paired: [], pairedInitialized: false, refreshingWifi: false,
     nodes: null, nodeOptionsLoaded: false,
+    installWifi: {configured:false,ssid:'',open_network:false},
     jobTimer: null, parsingTimer: null, refreshing: false, pollingDevice: false,
     controlEpoch: 0, controlQueue: Promise.resolve(), controlTimers: new Map(),
   };
@@ -33,7 +34,9 @@
     $('firmware-backup').checked = false;
     $('dual-backup').checked = false;
   }
-  const installOptions = () => ({backup:$('firmware-backup').checked, ...(firstInstall() ? {mode:'first-install',erase_confirmed:$('firmware-erase').checked} : {})});
+  const installOptions = () => ({backup:$('firmware-backup').checked,
+    ...(firstInstall() ? {mode:'first-install',erase_confirmed:$('firmware-erase').checked} : {}),
+    ...(firstInstall() && $('install-wifi-use').checked && state.installWifi.configured ? {wifi_setup:true} : {})});
   const selectedConnection = () => Boolean(state.device) && transport() === state.connectedTransport
     && (transport() === 'wifi' ? Boolean(state.connectedDeviceId && state.connectedDeviceId === $('wifi-device').value)
       : Boolean(state.connectedPort && state.connectedPort === $('port').value));
@@ -95,12 +98,16 @@
     const first = firstInstall();
     const board = $('board').value;
     const item = state.firmware;
+    const wifi = first && $('install-wifi-use').checked && state.installWifi.configured;
+    const wifiDraft = wifi && ($('install-wifi-ssid').value !== state.installWifi.ssid
+      || $('install-wifi-password').value !== '' || $('install-wifi-open').checked !== state.installWifi.open_network);
     const unavailable = !state.reachable || !state.csrf ? 'Start the local Studio service.'
       : working ? 'Wait for the current operation to finish.'
       : availability(state.environment.python_serial) === false || availability(state.environment.firmware_tools) === false
         ? 'USB flashing tools are unavailable. See Local tools below.'
       : !$('port').value ? 'Connect and select the USB device above.' : '';
-    const consent = first && !$('firmware-erase').checked ? 'Confirm the erase above to continue.' : '';
+    const consent = first && !$('firmware-erase').checked ? 'Confirm the erase above to continue.'
+      : wifiDraft ? 'Save the changed Wi-Fi setup before installing, or uncheck automatic Wi-Fi.' : '';
     const flashBlock = unavailable || (!item ? 'Choose your board’s current firmware or open a firmware ZIP.'
       : first && !item.first_install_available ? 'This ZIP supports updates only. Choose a full firmware ZIP with a bootloader.' : consent);
     const buildBlock = unavailable || (availability(state.environment.idf) === false ? 'Install the local ESP32 build tools first.'
@@ -109,14 +116,21 @@
     $('firmware-erase-label').hidden = !first;
     $('firmware-erase').disabled = working || !first || !$('port').value;
     $('firmware-backup').disabled = working || playing() || dualMode() || !$('port').value;
+    $('install-wifi-panel').hidden = !first;
+    $('install-wifi-use').disabled = working || !state.installWifi.configured;
+    $('install-wifi-ssid').disabled = working;
+    $('install-wifi-password').disabled = working || $('install-wifi-open').checked;
+    $('install-wifi-open').disabled = working;
+    $('install-wifi-save').disabled = working || !state.csrf || !state.reachable || !$('install-wifi-ssid').value;
+    $('install-wifi-forget').disabled = working || !state.csrf || !state.reachable || !state.installWifi.configured;
     $('open-firmware').disabled = playing() || !state.reachable || !state.csrf || working;
     $('firmware-file').disabled = playing() || working;
     $('firmware-choice').disabled = playing() || !state.reachable || !state.csrf || working || state.catalogueLoading;
     $('refresh-firmware').disabled = $('firmware-choice').disabled;
     $('flash-firmware').disabled = playing() || dualMode() || Boolean(flashBlock);
     $('install-player').disabled = playing() || dualMode() || Boolean(buildBlock);
-    $('flash-firmware').textContent = first ? 'Erase & install player' : 'Update player firmware';
-    $('install-player').textContent = first ? 'Build, erase & install player' : 'Build & update player';
+    $('flash-firmware').textContent = first ? wifi ? 'Erase, install & set up Wi-Fi' : 'Erase & install player' : 'Update player firmware';
+    $('install-player').textContent = first ? wifi ? 'Build, erase, install & set up Wi-Fi' : 'Build, erase & install player' : 'Build & update player';
     $('firmware-note').textContent = first
       ? 'Studio erases the device and installs the RNBO player. Keep USB attached through verification.'
       : 'For a board with the RNBO player layout. Studio replaces the application, keeping saved patches and Wi-Fi settings.';
@@ -720,8 +734,12 @@
         if (operation === 'upload' && state.artifact?.id === job.id && job.result) {
           state.artifact.result = job.result; showResult(job.result);
         }
-        if (operation === 'firmware' || operation === 'install')
-          $('firmware-status').textContent = 'Player firmware verified and running. Choose Load & play to connect and load a patch.';
+        if (operation === 'firmware' || operation === 'install') {
+          const wifi = job.result?.wifi_setup;
+          $('firmware-status').textContent = wifi?.warning ? wifi.warning
+            : wifi?.connected ? `Player firmware verified. Wi-Fi connected${wifi.ip ? ' · ' + wifi.ip : ''}; board paired. Choose Load & play to load a patch.`
+            : 'Player firmware verified and running. Choose Load & play to connect and load a patch.';
+        }
         if (operation !== 'firmware') {
           $('upload-status').textContent = operation === 'install' ? 'Stable player installed. Compile and load a package.'
             : job.upload_warning ? `Package loaded and saved. ${job.upload_warning}` : 'Package loaded and saved. Player firmware unchanged.';
@@ -1104,6 +1122,7 @@
         $('firmware-status').textContent = 'Studio restarted. Select current firmware or open its ZIP again.';
         resetFlashOptions();
         state.nodes = null; state.nodeOptionsLoaded = false; $('nodes-list').replaceChildren();
+        await refreshInstallWifi();
         $('nodes-status').textContent = 'Studio restarted. Find network nodes again before setting volumes.';
         message('The local server restarted. Compile the patch again before uploading.');
       }
@@ -1260,6 +1279,43 @@
   $('dual-inspect').addEventListener('click',inspectDual);
   for(const action of ['rnbo','synthdef','update','upload']) $('dual-'+action).addEventListener('click',()=>pairedAction(action));
   $('connect').addEventListener('click', connect);
+  function showInstallWifi(value) {
+    state.installWifi = value;
+    $('install-wifi-use').checked = Boolean(value.configured);
+    $('install-wifi-ssid').value = value.ssid || '';
+    $('install-wifi-password').value = '';
+    $('install-wifi-password').placeholder = value.configured && !value.open_network ? 'Saved password · leave blank to keep' : 'Enter Wi-Fi password';
+    $('install-wifi-open').checked = Boolean(value.open_network);
+    $('install-wifi-status').textContent = value.configured ? `Saved on this computer: ${value.ssid}. Used for fresh installs while checked.` : 'No Wi-Fi setup saved for new boards.';
+    updateButtons();
+  }
+  async function refreshInstallWifi() {
+    try { showInstallWifi(await api('/api/install-wifi')); }
+    catch (error) { $('install-wifi-status').textContent = error.message; }
+  }
+  for (const id of ['install-wifi-ssid','install-wifi-password']) $(id).addEventListener('input',updateButtons);
+  $('install-wifi-use').addEventListener('change',updateButtons);
+  $('install-wifi-open').addEventListener('change',() => { if ($('install-wifi-open').checked) $('install-wifi-password').value = ''; updateButtons(); });
+  $('install-wifi-save').addEventListener('click',async()=>{
+    if ($('install-wifi-save').disabled) return;
+    const ssid=$('install-wifi-ssid').value, password=$('install-wifi-password').value;
+    const keep_password=state.installWifi.configured && ssid===state.installWifi.ssid && password==='' && !$('install-wifi-open').checked;
+    if (!password && !keep_password && !$('install-wifi-open').checked) {
+      $('install-wifi-status').textContent='Enter a password or choose an open network.'; return;
+    }
+    $('install-wifi-password').value='';state.operation='install-wifi-save';updateButtons();
+    try { showInstallWifi(await api('/api/install-wifi/save',{ssid,password,keep_password})); }
+    catch(error) { $('install-wifi-status').textContent=error.message; }
+    finally { state.operation=null;updateButtons(); }
+  });
+  $('install-wifi-forget').addEventListener('click',async()=>{
+    if ($('install-wifi-forget').disabled) return;
+    state.operation='install-wifi-forget';updateButtons();
+    try { showInstallWifi(await api('/api/install-wifi/forget',{})); }
+    catch(error) { $('install-wifi-status').textContent=error.message; }
+    finally { state.operation=null;updateButtons(); }
+  });
+
   function renderNodes(value) {
     state.nodes = value;
     $('nodes-list').replaceChildren();
@@ -1345,6 +1401,7 @@
 
   (async () => {
     await refreshStatus();
+    await refreshInstallWifi();
     await refreshFirmwareOptions();
     await Promise.all([refreshDevices(), refreshDevice()]);
     await openLinkedJob();

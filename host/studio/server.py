@@ -153,6 +153,8 @@ class Studio:
         self.pairings = PairingStore(PRIVATE / 'pairings.json')
         from host.studio.nodes import NetworkNodes
         self.nodes = NetworkNodes(self.pairings)
+        from host.studio.install_wifi import InstallWifiStore
+        self.install_wifi_store = InstallWifiStore(PRIVATE / 'install-wifi.json')
         self.active_bridge = bridge
         self.network_bridge = None
         self.last_ports = []
@@ -297,24 +299,73 @@ class Studio:
                 raise ValueError('Connect over USB before changing Wi-Fi settings')
             if not self.worker.acquire(blocking=False): raise ValueError('Wait for the current build or upload')
         try:
-            before = self.bridge.snapshot().get('device') or {}
-            identity = before.get('device_id')
-            if not isinstance(identity,str) or not re.fullmatch(r'[0-9a-f]{12}',identity):
-                raise ValueError('Connect the player over USB first')
-            key = secrets.token_hex(32)
-            snapshot = self.bridge.configure_wifi(data.get('ssid'),data.get('password'),key)
-            value = (snapshot.get('device') or {}).get('wifi') or {}
-            if value.get('device_id') != identity or not value.get('configured'):
-                raise ValueError('The board did not confirm saved Wi-Fi settings')
-            from host.studio.network import validate_ip
-            address = ''
-            if value.get('connected') and value.get('ip'):
-                try: address = validate_ip(value['ip'])
-                except ValueError: pass
-            self.pairings.put(dict(id=identity,ip=address,keyhex=key,label=before.get('board_model') or before.get('board') or 'RNBO player'))
-            self._remember_wifi(snapshot)
-            return self.wifi_status()
+            return self._provision_wifi(data)
         finally: self.worker.release()
+
+    def _provision_wifi(self, data):
+        before = self.bridge.snapshot().get('device') or {}
+        identity = before.get('device_id')
+        if not isinstance(identity,str) or not re.fullmatch(r'[0-9a-f]{12}',identity):
+            raise ValueError('Connect the player over USB first')
+        if (type(before.get('wifi')) is not dict or before['wifi'].get('device_id') != identity):
+            raise ValueError('The connected Wi-Fi identity does not match the selected USB board')
+        key = secrets.token_hex(32)
+        snapshot = self.bridge.configure_wifi(data.get('ssid'),data.get('password'),key)
+        value = (snapshot.get('device') or {}).get('wifi') or {}
+        if value.get('device_id') != identity or not value.get('configured'):
+            raise ValueError('The board did not confirm saved Wi-Fi settings')
+        from host.studio.network import validate_ip
+        address = ''
+        if value.get('connected') and value.get('ip'):
+            try: address = validate_ip(value['ip'])
+            except ValueError: pass
+        self.pairings.put(dict(id=identity,ip=address,keyhex=key,label=before.get('board_model') or before.get('board') or 'RNBO player'))
+        self._remember_wifi(snapshot)
+        return self.wifi_status()
+
+    def save_install_wifi(self, data, *, forget=False):
+        with self.lock:
+            if self.stopping.is_set() or self.worker.locked():
+                raise ValueError('Wait for the current Studio operation before editing saved Wi-Fi')
+            if forget:
+                if data != {}: raise ValueError('Unexpected saved Wi-Fi settings')
+                return self.install_wifi_store.forget()
+            return self.install_wifi_store.save(data)
+
+    def requested_install_wifi(self, data, first_install):
+        requested = data.get('wifi_setup', False)
+        if type(requested) is not bool:
+            raise ValueError('Installation Wi-Fi setup must be true or false')
+        if requested and not first_install:
+            raise ValueError('Automatic saved Wi-Fi setup is for First install; existing players keep their Wi-Fi on update')
+        return self.install_wifi_store.get() if requested else None
+
+    def finish_install_wifi(self, identity, saved_wifi):
+        if saved_wifi is None: return None
+        self.update(identity, stage='Firmware verified; configuring saved Wi-Fi over USB')
+        self.log(identity, 'Firmware verified. Applying the saved Wi-Fi setup and creating a unique board pairing.\n')
+        summary = dict(requested=True, configured=False, connected=False)
+        try:
+            status = self._provision_wifi(saved_wifi)
+            wifi = status['wifi']
+            summary['configured'] = bool(wifi.get('configured'))
+            deadline = time.monotonic() + 20
+            while not wifi.get('connected') and time.monotonic() < deadline:
+                if self.stopping.wait(.5): break
+                self._remember_wifi(self.bridge.snapshot())
+                wifi = dict(self.last_wifi)
+            summary.update(connected=bool(wifi.get('connected')), ip=wifi.get('ip') or '', device_id=wifi.get('device_id') or '')
+            if not summary['connected'] or not summary['ip']:
+                raise ValueError('Wi-Fi connection not confirmed')
+            self.log(identity, 'Saved Wi-Fi connected and board paired.\n')
+        except Exception:
+            # Never put a serial/library exception or the credential-bearing
+            # command into public jobs/logs. The firmware install already passed.
+            summary['warning'] = 'Player firmware installed successfully, but Wi-Fi/pairing was not fully confirmed. Use Wi-Fi setup over USB to finish; reflashing is not needed.'
+            self.log(identity, summary['warning'] + '\n')
+        with self.lock:
+            self.jobs[identity]['result']['wifi_setup'] = summary
+        return summary
 
     def forget_wifi(self):
         with self.lock:
@@ -759,7 +810,7 @@ class Studio:
         identity, port = data.get('id'), data.get('port')
         first_install = first_install_requested(data)
         backup = backup_requested(data)
-        if (not {'id','port'} <= set(data) <= {'id','port','mode','erase_confirmed','backup'} or not isinstance(identity, str)
+        if (not {'id','port'} <= set(data) <= {'id','port','mode','erase_confirmed','backup','wifi_setup'} or not isinstance(identity, str)
                 or not re.fullmatch(r'[0-9a-f]{32}', identity) or not isinstance(port, str)
                 or not 0 < len(port) <= 256 or any(ord(c) < 32 for c in port)):
             raise ValueError('Choose a firmware ZIP and one USB device')
@@ -774,6 +825,7 @@ class Studio:
                 raise ValueError('Choose a full firmware ZIP including its bootloader for first install')
             if checked['report_sha256'] != item['manifest_sha256']:
                 raise ValueError('Firmware changed after opening; open the original ZIP again')
+            saved_wifi = self.requested_install_wifi(data, first_install)
             if not self.worker.acquire(blocking=False):
                 raise ValueError('A build or upload is already running')
             job_id = uuid.uuid4().hex
@@ -782,11 +834,11 @@ class Studio:
                 result=dict(kind='player', origin='firmware-file', board=board, first_install=first_install, backup_requested=backup),
                 _build=None, _settings={'board': board})
             self.job_thread = threading.Thread(target=self.upload_firmware,
-                args=(job_id, item['directory'], board, port, item['manifest_sha256'], first_install, backup), daemon=True)
+                args=(job_id, item['directory'], board, port, item['manifest_sha256'], first_install, backup, saved_wifi), daemon=True)
             self.job_thread.start()
         return self.job(job_id)
 
-    def upload_firmware(self, identity, directory, board, port, manifest_sha256, first_install=False, backup=False):
+    def upload_firmware(self, identity, directory, board, port, manifest_sha256, first_install=False, backup=False, saved_wifi=None):
         try:
             if self.network_bridge:
                 self.network_bridge.disconnect()
@@ -796,7 +848,8 @@ class Studio:
                 self.update(identity, stage=str(value))
             self.bridge.flash_bundle(directory, board, port, progress, expected_manifest_sha256=manifest_sha256,
                 first_install=first_install, backup=backup)
-            self.update(identity, state='done', stage='Player firmware verified and running')
+            wifi = self.finish_install_wifi(identity, saved_wifi)
+            self.update(identity, state='done', stage='Player installed; Wi-Fi setup needs attention' if wifi and wifi.get('warning') else 'Player firmware verified and running')
         except Exception as error:
             self.log(identity, str(error) + '\n')
             self.update(identity, state='failed', stage='Firmware upload failed', error=str(error))
@@ -806,7 +859,7 @@ class Studio:
     def start_install(self, data):
         first_install = first_install_requested(data)
         backup = backup_requested(data)
-        if set(data) - {'board','port','mode','erase_confirmed','backup'}:
+        if set(data) - {'board','port','mode','erase_confirmed','backup','wifi_setup'}:
             raise ValueError('Unexpected player installation settings')
         if first_install and (not isinstance(data.get('port'),str) or not 0 < len(data['port']) <= 256
                 or any(ord(c)<32 for c in data['port'])):
@@ -819,16 +872,17 @@ class Studio:
         with self.lock:
             if self.stopping.is_set():
                 raise ValueError('Studio is shutting down')
+            saved_wifi = self.requested_install_wifi(data, first_install)
             if not self.worker.acquire(blocking=False):
                 raise ValueError('A build or upload is already running')
             identity = uuid.uuid4().hex
             self.jobs[identity] = dict(id=identity, state='building', stage='Building stable player', log='', error=None,
                 result=None, _settings={'board': board}, _build=None)
-            self.job_thread = threading.Thread(target=self.install, args=(identity, board, data.get('port'), first_install, backup), daemon=True)
+            self.job_thread = threading.Thread(target=self.install, args=(identity, board, data.get('port'), first_install, backup, saved_wifi), daemon=True)
             self.job_thread.start()
         return self.job(identity)
 
-    def install(self, identity, board, port, first_install=False, backup=False):
+    def install(self, identity, board, port, first_install=False, backup=False, saved_wifi=None):
         try:
             # The fixed build tool verifies pinned sources and incrementally
             # rebuilds if they changed. Never trust a cached report alone.
@@ -852,7 +906,8 @@ class Studio:
                     expected_manifest_sha256=staged['report_sha256'], first_install=True, backup=backup)
             else:
                 self.bridge.flash(build, board, port, lambda text: self.log(identity, str(text) + '\n'), expected_kind='player', backup=backup)
-            self.update(identity, state='done', stage='Stable player installed')
+            wifi = self.finish_install_wifi(identity, saved_wifi)
+            self.update(identity, state='done', stage='Player installed; Wi-Fi setup needs attention' if wifi and wifi.get('warning') else 'Stable player installed')
         except Exception as error:
             self.log(identity, '\n' + str(error) + '\n')
             self.update(identity, state='failed', stage='Player installation failed', error=str(error))
@@ -937,6 +992,7 @@ class Handler(BaseHTTPRequestHandler):
             elif url.path == '/api/device': self.send(200, studio.device_snapshot())
             elif url.path == '/api/wifi': self.send(200, studio.wifi_status())
             elif url.path == '/api/nodes/options': self.send(200, studio.node_options())
+            elif url.path == '/api/install-wifi': self.send(200, studio.install_wifi_store.public())
             elif url.path == '/api/firmware/options': self.send(200, {'firmwares':firmware.current_options()})
             elif url.path == '/api/dual/options': self.send(200, self.server.studio.paired_xiao.options(int(query.get('rate',['16000'])[0])))
             elif url.path == '/api/job': self.send(200, {'job':studio.job(query.get('id', [''])[0])})
@@ -981,6 +1037,8 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == '/api/wifi/connect': self.send(200, studio.connect_wifi(data))
             elif self.path == '/api/nodes/scan': self.send(200, studio.control_nodes(data, scan=True))
             elif self.path == '/api/nodes/volume': self.send(200, studio.control_nodes(data))
+            elif self.path == '/api/install-wifi/save': self.send(200, studio.save_install_wifi(data))
+            elif self.path == '/api/install-wifi/forget': self.send(200, studio.save_install_wifi(data, forget=True))
             elif self.path == '/api/disconnect':
                 studio.active_bridge.disconnect(); self.send(200, {'device':None, 'parameters':[]})
             elif self.path == '/api/control': self.send(200, studio.control_device(data))

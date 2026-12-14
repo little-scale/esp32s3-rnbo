@@ -1,5 +1,15 @@
 # Implementation status — native export migration
 
+**15 December 2026 — saved Wi-Fi for fresh installs:** Studio can privately save
+an SSID/password on this computer and configure/pair each new XIAO or AMOLED
+after its firmware installation is verified. Credentials stay outside firmware
+ZIPs, source artifacts and public jobs. Each board receives a unique pairing
+key. Wi-Fi failure is reported separately from a successful firmware install;
+normal updates preserve existing board Wi-Fi. Physical enrollment qualification
+is pending. All 264 Studio software checks pass. See
+[fresh-install Wi-Fi](first-install-wifi.md) and the
+[verification record](../evidence/fresh-install-wifi.json).
+
 **15 December 2026 — network-node master volume:** Studio can discover RNBO
 players on an explicitly chosen private IPv4 subnet and set one percentage
 across all ready paired nodes, retaining paused state and the selected connection.

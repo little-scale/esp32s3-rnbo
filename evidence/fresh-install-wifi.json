@@ -1,0 +1,51 @@
+{
+  "format": "rnbo-fresh-install-wifi-v1",
+  "date": "2026-12-15",
+  "scope": "Optional saved Wi-Fi provisioning after verified XIAO/AMOLED first install, firmware ZIP or source build",
+  "firmware_changed": false,
+  "credentials_embedded_in_artifacts": false,
+  "automatic_setup_on_normal_updates": false,
+  "credential_storage": {
+    "path": "build/private/studio/install-wifi.json",
+    "format": "account-private plaintext JSON",
+    "file_mode": "0600",
+    "parent_mode": "0700",
+    "public_metadata_only": true,
+    "password_restored_to_browser": false
+  },
+  "order": [
+    "verify firmware install/startup",
+    "check USB/Wi-Fi board identity",
+    "send saved credentials over USB once",
+    "create and save a unique pairing key per board",
+    "wait up to 20 seconds for connection/DHCP",
+    "report Wi-Fi outcome separately from firmware success"
+  ],
+  "checks": [
+    {
+      "command": "python3 -m unittest discover -s host/studio -p 'test_*.py'",
+      "passed": 207
+    },
+    {
+      "command": "node --test host/studio/test_web.mjs",
+      "passed": 57
+    }
+  ],
+  "coverage": [
+    "ZIP and source installation",
+    "unique keys on two simulated boards",
+    "no credentials before verified flash",
+    "USB/Wi-Fi identity mismatch",
+    "credential permissions and invalid stores",
+    "secret-free jobs/public metadata",
+    "Wi-Fi failure retains firmware success",
+    "DHCP timeout does not repeat credentials",
+    "normal updates preserve Wi-Fi",
+    "explicit opt out and open networks",
+    "credentials cleared before HTTP submission"
+  ],
+  "browser_check": "First install shows the optional saved Wi-Fi section and empty SSID/password fields; layout checked; no credentials saved or flash button clicked",
+  "hardware_flashed": false,
+  "real_wifi_credentials_written": false,
+  "physical_enrollment_qualified": false
+}

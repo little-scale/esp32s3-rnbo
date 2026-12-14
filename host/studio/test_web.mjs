@@ -93,6 +93,7 @@ function mockDocument() {
 }
 
 async function openStudio({parameters = [], environment = {}, paired = [], linkedJob = '',
+    installWifi = {configured:false,ssid:'',open_network:false},
     devices = [{port:'test-port',label:'Mock USB',serial_number:'mock-board-01'}]} = {}) {
   const dom = mockDocument(), calls = [], timers = new Map(), intervals = new Map();
   let timerId = 0;
@@ -103,6 +104,7 @@ async function openStudio({parameters = [], environment = {}, paired = [], linke
     wifi:{supported:false,configured:false,connected:false,paired:false,device_id:'001122334455'},
     paired, wifiSetupHandler:null, wifiConnectError:null, networks:[], wifiScanHandler:null,
     nodeScanHandler:null, nodeVolumeHandler:null,
+    installWifi,installWifiSaveHandler:null,installWifiResult:null,
     devices,
     result: {kind: 'package', title: 'Test patch', package_bytes: 12345, parameters: [], sample_rate: 44100, block_frames: 256},
   };
@@ -126,6 +128,12 @@ async function openStudio({parameters = [], environment = {}, paired = [], linke
       error:backend.dualActionError,result:{kind:'dual-runtime',engine:body.action==='synthdef'?'synthdef':'rnbo',rate:body.rate}}};
     else if (path === '/api/wifi') data = {wifi:backend.wifi,paired:backend.paired};
     else if (path === '/api/nodes/options') data={subnets:['192.168.1.0/24'],default:'192.168.1.0/24'};
+    else if (path === '/api/install-wifi') data=backend.installWifi;
+    else if (path === '/api/install-wifi/save') {
+      if(backend.installWifiSaveHandler)data=await backend.installWifiSaveHandler(body);
+      else { backend.installWifi={configured:true,ssid:body.ssid,open_network:!body.password&&!body.keep_password};data=backend.installWifi; }
+    }
+    else if (path === '/api/install-wifi/forget') {backend.installWifi={configured:false,ssid:'',open_network:false};data=backend.installWifi;}
     else if (path === '/api/nodes/scan') data=backend.nodeScanHandler ? await backend.nodeScanHandler(body) : {
       scan:'node-review',subnet:body.subnet,controllable:2,nodes:[
         {id:'001122334455',ip:'192.168.1.2',label:'First',status:'Ready',controllable:true,found:true,volume:50},
@@ -161,7 +169,7 @@ async function openStudio({parameters = [], environment = {}, paired = [], linke
           sample_rate:backend.firmwareOptions.find(row=>row.id===body.id)?.sample_rate ?? 44100,application_bytes:123456,
           firmware_elf_sha256:backend.firmwareOptions.find(row=>row.id===body.id)?.firmware_elf_sha256,usb_midi_host:false,first_install_available:true}};
     else if (path === '/api/firmware/upload') data = {job:{id:'firmware1',state:backend.firmwareUploadError?'failed':'done',
-      stage:'Firmware verified',error:backend.firmwareUploadError,result:{kind:'player',board:'xiao'}}};
+      stage:'Firmware verified',error:backend.firmwareUploadError,result:{kind:'player',board:'xiao',...(backend.installWifiResult?{wifi_setup:backend.installWifiResult}:{})}}};
     else if (path === '/api/upload') data = {job: {
       id: 'build1', state: backend.uploadError ? 'ready' : 'done', stage: 'Upload finished', error: backend.uploadError,
       upload_warning: backend.uploadWarning,
@@ -1080,4 +1088,71 @@ test('group volume locks other actions while pending and lost HTTP replies requi
   reject(Error('Connection lost'));await pending;
   assert.equal(app.get('nodes-apply').disabled,true);
   assert.match(app.get('nodes-status').textContent,/Scan again/);
+});
+
+test('fresh installs can enroll saved Wi-Fi while updates retain existing board settings',async()=>{
+  const app=await openStudio({installWifi:{configured:true,ssid:'Fixture LAN',open_network:false}});
+  assert.equal(app.get('install-wifi-password').value,'');
+  await app.get('task-first-install').fire('click');
+  assert.equal(app.get('install-wifi-panel').hidden,false);assert.equal(app.get('install-wifi-use').checked,true);
+  app.get('firmware-file').files=[{name:'full.zip',size:1,arrayBuffer:async()=>new Uint8Array([1]).buffer}];
+  await app.get('firmware-file').fire('change');
+  app.get('firmware-erase').checked=true;await app.get('firmware-erase').fire('change');
+  assert.match(app.get('flash-firmware').textContent,/set up Wi-Fi/);
+  app.backend.installWifiResult={requested:true,connected:true,ip:'192.168.1.23'};
+  await app.get('flash-firmware').fire('click');
+  const first=app.calls.find(c=>c.path==='/api/firmware/upload').body;
+  assert.equal(first.wifi_setup,true);assert.equal(first.backup,false);
+  assert.equal('password' in first,false);assert.equal('ssid' in first,false);
+  assert.equal(app.get('install-wifi-use').checked,true,'retain the batch-install preference for the next chip');
+  assert.match(app.get('firmware-status').textContent,/Wi-Fi connected.*board paired/);
+  await app.get('task-update').fire('click');
+  assert.equal(app.get('install-wifi-panel').hidden,true);
+  await app.get('flash-firmware').fire('click');
+  assert.equal('wifi_setup' in app.calls.filter(c=>c.path==='/api/firmware/upload').at(-1).body,false);
+});
+
+test('saving installation Wi-Fi clears password before sending and never restores its value',async()=>{
+  const app=await openStudio();await app.get('task-first-install').fire('click');
+  app.get('install-wifi-ssid').value='Fixture LAN';await app.get('install-wifi-ssid').fire('input');
+  app.get('install-wifi-password').value='fixture-password-only';await app.get('install-wifi-password').fire('input');
+  app.backend.installWifiSaveHandler=body=>{
+    assert.equal(app.get('install-wifi-password').value,'');
+    assert.deepEqual(body,{ssid:'Fixture LAN',password:'fixture-password-only',keep_password:false});
+    return {configured:true,ssid:'Fixture LAN',open_network:false};
+  };
+  await app.get('install-wifi-save').fire('click');
+  assert.equal(app.get('install-wifi-password').value,'');assert.equal(app.get('install-wifi-use').checked,true);
+  assert.equal(app.get('install-wifi-status').textContent.includes('fixture-password-only'),false);
+  app.backend.installWifiSaveHandler=body=>{
+    assert.equal(body.keep_password,true);assert.equal(body.password,'');
+    return {configured:true,ssid:'Fixture LAN',open_network:false};
+  };
+  await app.get('install-wifi-save').fire('click');
+});
+
+test('unsaved Wi-Fi edits block enrollment until saved, with an explicit per-install opt out',async()=>{
+  const app=await openStudio({installWifi:{configured:true,ssid:'Fixture LAN',open_network:false}});
+  await app.get('task-first-install').fire('click');
+  app.get('firmware-file').files=[{name:'full.zip',size:1,arrayBuffer:async()=>new Uint8Array([1]).buffer}];
+  await app.get('firmware-file').fire('change');
+  app.get('firmware-erase').checked=true;await app.get('firmware-erase').fire('change');
+  app.get('install-wifi-ssid').value='Other LAN';await app.get('install-wifi-ssid').fire('input');
+  assert.equal(app.get('flash-firmware').disabled,true);assert.match(app.get('firmware-next').textContent,/Save the changed Wi-Fi/);
+  app.get('install-wifi-use').checked=false;await app.get('install-wifi-use').fire('change');
+  assert.equal(app.get('flash-firmware').disabled,false);
+  await app.get('flash-firmware').fire('click');
+  assert.equal('wifi_setup' in app.calls.find(c=>c.path==='/api/firmware/upload').body,false);
+});
+
+test('Wi-Fi setup failure is shown as a successful firmware install needing setup, not another flash',async()=>{
+  const app=await openStudio({installWifi:{configured:true,ssid:'Fixture LAN',open_network:false}});
+  await app.get('task-first-install').fire('click');
+  app.get('firmware-file').files=[{name:'full.zip',size:1,arrayBuffer:async()=>new Uint8Array([1]).buffer}];
+  await app.get('firmware-file').fire('change');
+  app.get('firmware-erase').checked=true;await app.get('firmware-erase').fire('change');
+  app.backend.installWifiResult={requested:true,configured:true,connected:false,warning:'Firmware installed; finish Wi-Fi over USB. Reflashing is not needed.'};
+  await app.get('flash-firmware').fire('click');
+  assert.match(app.get('firmware-status').textContent,/Reflashing is not needed/);
+  assert.equal(app.calls.filter(c=>c.path==='/api/firmware/upload').length,1);
 });

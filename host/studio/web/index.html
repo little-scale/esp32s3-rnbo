@@ -130,6 +130,17 @@
           <label id="firmware-erase-label" class="firmware-consent" hidden><input id="firmware-erase" type="checkbox"><span>I understand this erases the selected USB device, including its firmware, saved patches and Wi-Fi settings.</span></label>
           <label class="firmware-consent"><input id="firmware-backup" type="checkbox" autocomplete="off"><span>Back up existing flash before writing (optional, off by default).</span></label>
           <p class="hint">Backups take extra time and disk space: 8–16 MiB for first install, or 3 MiB for an update. Firmware verification always runs.</p>
+          <section id="install-wifi-panel" hidden>
+            <label class="install-wifi-option"><input id="install-wifi-use" type="checkbox" disabled><span>Connect to saved Wi-Fi and pair this board after flashing.</span></label>
+            <p id="install-wifi-status" class="hint" role="status">No Wi-Fi setup saved for new boards.</p>
+            <details class="advanced"><summary>Wi-Fi credentials for new boards</summary>
+              <p class="hint">Save once on this computer to set up multiple boards. Credentials are sent over USB after installation; they are not included in the firmware ZIP.</p>
+              <label for="install-wifi-ssid">Network name (SSID)</label><input id="install-wifi-ssid" type="text" maxlength="32" autocomplete="off" spellcheck="false">
+              <label for="install-wifi-password">Wi-Fi password</label><input id="install-wifi-password" type="password" maxlength="63" autocomplete="new-password" placeholder="Enter Wi-Fi password">
+              <label class="install-wifi-option"><input id="install-wifi-open" type="checkbox"><span>Open network (no password)</span></label>
+              <div class="wifi-actions"><button id="install-wifi-save" class="quiet" type="button" disabled>Save for fresh installs</button><button id="install-wifi-forget" class="quiet" type="button" disabled>Forget saved setup</button></div>
+            </details>
+          </section>
           <button id="flash-firmware" class="primary wide" type="button" aria-describedby="firmware-next" disabled>Flash player</button>
           <p id="firmware-next" class="hint" role="status"></p>
         </div>

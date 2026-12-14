@@ -65,6 +65,11 @@ For the AMOLED board, also see [Waveshare's flashing guide](https://docs.wavesha
 
 ## Updating an existing RNBO player
 
+For programming several fresh boards, Studio can also
+[save and apply one Wi-Fi setup after each fresh install](first-install-wifi.md).
+Credentials are sent over USB after the firmware is verified, with a separate
+pairing key per board. They are not included in the firmware ZIP.
+
 Choose **Update player**, select your USB device and firmware, then click
 **Update player firmware** or use **Build & update player**. This mode requires the
 existing RNBO partition table to match. It writes only the factory application

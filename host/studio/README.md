@@ -6,6 +6,11 @@ nodes. Discovery is explicit; every change has signed status readback, and
 paused nodes stay paused. No player firmware update is needed. See
 [network-node control](../../docs/network-nodes.md).
 
+Under **First install**, **Wi-Fi credentials for new boards** saves an optional
+local SSID/password setup and applies it after verified flashing, automatically
+pairing each board. Reuse it across chips without embedding credentials in ZIPs.
+See [fresh-install Wi-Fi](../../docs/first-install-wifi.md).
+
 Select **AMOLED 1.8 V2 · 16 kHz / 256** for the secondary AMOLED player.
 Its matching firmware is **Waveshare AMOLED 1.8 V2 · 16 kHz / 256** under
 **Update player → Current player firmware**. The standard 44.1 kHz option remains.
