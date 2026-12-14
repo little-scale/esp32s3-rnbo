@@ -1,5 +1,10 @@
 # RNBO ESP32 Studio
 
+Current AMOLED players keep LVGL's fixed 64 KiB object pool in PSRAM to preserve
+Wi-Fi/audio internal RAM. Native builds also apply the targeted lores~ cache
+comparison correction automatically; rebuild old packages to use it. See
+[AMOLED memory](../../docs/amoled-memory.md) and [lores~](../../docs/lores-cache.md).
+
 **Wi-Fi setup & status · via USB** shows the board's connection state, retry
 errors, last-check time and selectable IP address, even when this computer is
 on a different network. **Saved Wi-Fi pairings → Remove pairing** removes an

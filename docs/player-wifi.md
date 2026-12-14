@@ -57,9 +57,29 @@ saved configuration, retry reasons 4/205 and no IP. The user also reports failur
 on a second network. Internal free memory was only 479 bytes, with about 7.86 MiB
 PSRAM free. The web service recorded 14,451 internal bytes before starting; its
 configured task stack is 12,288 bytes, and it starts before association. Memory
-pressure is therefore a concrete firmware candidate, not a proven root cause.
-Association remains unqualified. Investigate the internal-memory budget and
-service startup order before changing credentials or attributing this to a router.
+pressure was a concrete firmware candidate. The subsequent
+[LVGL pool relocation](amoled-memory.md) freed about 64 KiB of internal capacity;
+the same board joined and served its parameter page without resending credentials.
+
+Current firmware additionally reports the saved `ssid` and `password_set` boolean
+over USB/authenticated player status. These confirm what the board stored, rather
+than merely what the editable form contains. Password bytes and pairing keys are
+never returned. The UI displays **Saved on board** separately from editable fields.
+It requires a password or the explicit **open network** checkbox before manual
+setup; a scanned secured network cannot be saved as open. Password clearing after
+submission does not mean the board lost its password.
+
+Reason **201** means the connection scan did not find the target access point;
+it is not a specific wrong-password diagnosis. It can also accompany an open/
+secured-network configuration mismatch. See the
+[ESP-IDF reason-code table](https://docs.espressif.com/projects/esp-idf/en/v5.5/esp32s3/api-guides/wifi.html#wi-fi-reason-code).
+The user's second network was visible to the board and had a password saved;
+it joined after the diagnostic firmware restart. Current builds therefore also
+stop the station before changing configuration and block retry attempts during
+that transition. Issuing a retry is serialized with the configuration state
+transition, preventing a reconnect using the old settings. The real functions
+pass driver-stub tests including failed stop/set/start paths; final hardware
+network-switch testing remains pending after the user changed boards.
 
 ## Remove a pairing or clear board settings
 

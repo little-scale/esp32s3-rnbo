@@ -84,3 +84,6 @@ AMOLED installation passed image/readback/boot checks and subsequently confirmed
 saved Wi-Fi settings and a local pairing over USB. Network joining remains
 unconfirmed: the visible target network produced retry errors rather than an IP
 address. Complete physical enrollment qualification therefore remains pending.
+The later [AMOLED RAM fix](amoled-memory.md) joined using those stored settings;
+a single fresh-install/automatic-enrollment run with the final firmware has not
+yet been repeated.

@@ -603,6 +603,10 @@ def prepare(export_dir: Path, output_dir: Path, class_name: str, role: str,
     raw_hashes = {name: digest(data) for name, data in sorted(files.items())}
     raw_files = dict(files)
     changes = runtime_fixes(files, apply_fixes=apply_fixes)
+    if apply_fixes and "generator.json" not in files:
+        from lores_cache import fix_lores_cache
+        files["rnbo_source.h"], cache_change = fix_lores_cache(files["rnbo_source.h"], code_mask=cpp_code_mask)
+        changes.append(cache_change)
     # Native Max exports can emit fixed-capacity message lists at any size,
     # not just Voice PE's 36-value LED messages. Reuse that reviewed GCC14
     # compatibility fix. Historical generated fixtures retain their pinned
@@ -1036,7 +1040,7 @@ def prepare(export_dir: Path, output_dir: Path, class_name: str, role: str,
     provenance = {"format_version": 1, "adapter": "rnbo-s3-minimal-static-v1",
                   "preparer_sha256": digest(Path(__file__).read_bytes()),
                   "compiler_helpers_sha256": {name: digest(Path(__file__).with_name(name).read_bytes())
-                                              for name in ("remote_parameters.py", "physical_inputs.py", "touchscreen_inputs.py", "voice_pe_inputs.py", "voice_pe_leds.py", "float32_trial.py", "bounded_filters.py", "float32_delays.py", "float32_audio.py", "omit_mtof_table.py", "int32_wrap.py", "hoist_cycles.py", "compact_average.py", "pink_output.py", "wrap_finite.py", "wrap_finite.h", "scalar_powers.py", "gen_feedback.py", "gen_abs_intrinsic.py", "exact_delay44100.py", "exact_delay44100.h", "hoist_filter_durations.py", "hoist_train_reciprocal.py", "bounded_line_ramps.py", "onepole_clamp.py", "stable_onepole.py", "onepole_graphs.py", "regenerated_export.py", "onepole_stable.h")},
+                                              for name in ("remote_parameters.py", "physical_inputs.py", "touchscreen_inputs.py", "voice_pe_inputs.py", "voice_pe_leds.py", "lores_cache.py", "float32_trial.py", "bounded_filters.py", "float32_delays.py", "float32_audio.py", "omit_mtof_table.py", "int32_wrap.py", "hoist_cycles.py", "compact_average.py", "pink_output.py", "wrap_finite.py", "wrap_finite.h", "scalar_powers.py", "gen_feedback.py", "gen_abs_intrinsic.py", "exact_delay44100.py", "exact_delay44100.h", "hoist_filter_durations.py", "hoist_train_reciprocal.py", "bounded_line_ramps.py", "onepole_clamp.py", "stable_onepole.py", "onepole_graphs.py", "regenerated_export.py", "onepole_stable.h")},
                   "export_helpers_sha256": export_helpers,
                   "raw_files_sha256": raw_hashes, "prepared_files_sha256": prepared_hashes,
                   "adaptations": changes, "manifest_sha256": digest(canonical(manifest)),

@@ -35,7 +35,7 @@ static request_slot *request;
 static char *wire;
 static esp_netif_t *station;
 static esp_event_handler_instance_t wifi_handler,ip_handler;
-static bool initialized,driver_initialized,station_started,configured,connected,scanning;
+static bool initialized,driver_initialized,station_started,configured,connected,scanning,reconfiguring;
 static uint8_t credentials[CONFIG_BYTES];
 static uint32_t credential_epoch,session_counter;
 static int client_fd=-1;
@@ -140,7 +140,7 @@ static void drain_wifi_events(void)
     if(!station_changed&&!link_changed){unlock();return;}
     if(station_changed){station_started=running&&driver_initialized;if(station_started)retry_at=0;}
     if(link_changed){
-        connected=up&&configured&&driver_initialized&&station_started;
+        connected=up&&configured&&driver_initialized&&station_started&&!reconfiguring;
         ip_v4=connected?ip:0;disconnect_reason=reason;
         if(connected){retry_delay_ms=1000;last_error[0]=0;retry_notice=false;}
         else{
@@ -254,11 +254,17 @@ static void network_worker(void *argument)
     (void)argument;
     for(;;){
         drain_wifi_events();
-        lock();bool run=configured&&driver_initialized&&station_started&&!scanning;bool online=connected;
+        lock();bool run=configured&&driver_initialized&&station_started&&!scanning&&!reconfiguring;bool online=connected;
         bool retry=run&&!online&&esp_timer_get_time()>=retry_at;
-        if(retry)retry_at=esp_timer_get_time()+INT64_C(15000000);
+        /* Serialize selecting AND issuing connect with configuration's state
+         * transition. sys_evt only writes its scalar mailbox, never this mutex. */
+        if(retry){
+            retry_at=esp_timer_get_time()+INT64_C(15000000);
+            if(esp_wifi_connect()!=ESP_OK){
+                snprintf(last_error,sizeof(last_error),"Wi-Fi connection attempt failed; retrying");retry_notice=false;
+            }
+        }
         unlock();
-        if(retry&&esp_wifi_connect()!=ESP_OK)status_error("Wi-Fi connection attempt failed; retrying");
         if(!online){vTaskDelay(pdMS_TO_TICKS(250));continue;}
         int listener=socket(AF_INET,SOCK_STREAM,IPPROTO_IP);
         if(listener<0){status_error("Could not create Wi-Fi command socket");vTaskDelay(pdMS_TO_TICKS(1000));continue;}
@@ -319,18 +325,25 @@ static esp_err_t ensure_driver(void)
 }
 static esp_err_t apply_credentials(void)
 {
-    esp_err_t result=ensure_driver();if(result!=ESP_OK)return result;
+    /* Cancel an old association/scan before installing a new configuration.
+     * A disconnect alone is asynchronous; the retry worker must not reconnect
+     * with the old settings while set_config is being applied. */
+    wifi_config_t config={0};
+    lock();reconfiguring=true;connected=false;station_started=false;ip_v4=0;retry_notice=false;unlock();
+    player_remote_network(false);
+    esp_err_t result=ensure_driver();if(result!=ESP_OK)goto done;
     esp_err_t remote=player_remote_start(device_id);
     if(remote!=ESP_OK)ESP_LOGW("player_net","Remote parameter service: %s",esp_err_to_name(remote));
-    player_remote_network(false);
-    wifi_config_t config={0};
+    result=esp_wifi_stop();
+    if(result!=ESP_OK&&result!=ESP_ERR_WIFI_NOT_STARTED)goto done;
     lock();memcpy(config.sta.ssid,credentials+8,credentials[5]);memcpy(config.sta.password,credentials+40,credentials[6]);
-    retry_delay_ms=1000;retry_at=esp_timer_get_time();unlock();
+    unlock();
     config.sta.pmf_cfg.capable=true;config.sta.pmf_cfg.required=false;
-    (void)esp_wifi_disconnect();
-    result=esp_wifi_set_config(WIFI_IF_STA,&config);wipe(&config,sizeof(config));
-    if(result!=ESP_OK)return result;
-    result=esp_wifi_start();
+    result=esp_wifi_set_config(WIFI_IF_STA,&config);
+    if(result==ESP_OK)result=esp_wifi_start();
+done:
+    wipe(&config,sizeof(config));
+    lock();reconfiguring=false;retry_delay_ms=1000;retry_at=esp_timer_get_time()+1000000;unlock();
     return result;
 }
 
@@ -433,10 +446,11 @@ bool player_network_scan(cJSON *parent,char *error,size_t capacity)
 void player_network_add_status(cJSON *parent)
 {
     if(!parent)return;
-    bool saved=false,online=false;char ip[16]="",identity[13]="",error[96]="";
+    bool saved=false,online=false,password_set=false;char ip[16]="",identity[13]="",error[96]="",ssid[33]="";
     uint32_t address=0;unsigned reason=0;bool retry=false;
     if(mutex){
         drain_wifi_events();lock();saved=configured;online=connected;address=ip_v4;
+        if(saved&&credentials[5]<=32){memcpy(ssid,credentials+8,credentials[5]);password_set=credentials[6]!=0;}
         reason=disconnect_reason;retry=retry_notice;
         memcpy(identity,device_id,sizeof(identity));memcpy(error,last_error,sizeof(error));unlock();
     }
@@ -444,6 +458,7 @@ void player_network_add_status(cJSON *parent)
     if(retry&&saved&&!online)snprintf(error,sizeof(error),"Wi-Fi disconnected (reason %u); retrying",reason);
     cJSON *wifi=cJSON_AddObjectToObject(parent,"wifi");if(!wifi)return;
     cJSON_AddBoolToObject(wifi,"supported",true);cJSON_AddBoolToObject(wifi,"configured",saved);cJSON_AddBoolToObject(wifi,"connected",online);
+    cJSON_AddStringToObject(wifi,"ssid",ssid);cJSON_AddBoolToObject(wifi,"password_set",password_set);
     cJSON_AddStringToObject(wifi,"ip",ip);cJSON_AddStringToObject(wifi,"device_id",identity);cJSON_AddNumberToObject(wifi,"port",PLAYER_NETWORK_PORT);
     if(error[0])cJSON_AddStringToObject(wifi,"error",error);
 }

@@ -88,7 +88,7 @@
         <summary>Wi-Fi setup &amp; status · via USB</summary>
         <p class="hint">USB reports the board’s Wi-Fi status even when this computer is on a different network.</p>
         <div class="wifi-report"><p id="wifi-status" role="status">Connect by USB to set up Wi-Fi.</p>
-          <p id="wifi-observation" class="hint"></p><p id="wifi-error" class="hint source-error" role="status" hidden></p>
+          <p id="wifi-observation" class="hint"></p><p id="wifi-saved-network" class="hint"></p><p id="wifi-error" class="hint source-error" role="status" hidden></p>
           <label for="wifi-usb-ip">Board Wi-Fi address</label><input id="wifi-usb-ip" type="text" readonly spellcheck="false" placeholder="No IP address confirmed">
           <button id="wifi-refresh" class="quiet" type="button" disabled>Refresh USB status</button>
         </div>
@@ -98,7 +98,8 @@
         <div id="wifi-scan-results" hidden><label for="wifi-networks">Nearby networks</label><select id="wifi-networks" disabled><option value="">Choose a network…</option></select></div>
         <label for="wifi-ssid">Network name (SSID) · manual entry for hidden networks</label><input id="wifi-ssid" type="text" maxlength="32" autocomplete="off" spellcheck="false" disabled>
         <label for="wifi-password">Wi-Fi password</label><input id="wifi-password" type="password" maxlength="64" autocomplete="off" disabled>
-        <p class="hint">Settings are sent over USB. The password is cleared from this page when sent.</p>
+        <label class="check-label"><input id="wifi-open" type="checkbox" disabled>This is an open network (no password)</label>
+        <p class="hint">Settings are sent over USB. The password is cleared when sent; enter it again to save new settings. Open networks require the checkbox above.</p>
         <div class="wifi-actions"><button id="wifi-setup" class="quiet" type="button" disabled>Save Wi-Fi &amp; pair</button><button id="wifi-forget" class="quiet" type="button" disabled>Clear board Wi-Fi &amp; unpair</button></div>
         <p id="wifi-feedback" class="hint" role="status"></p>
       </details>

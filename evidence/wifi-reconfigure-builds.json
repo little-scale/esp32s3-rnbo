@@ -1,0 +1,42 @@
+{
+  "date": "2026-12-15",
+  "firmwares": [
+    {
+      "board": "xiao",
+      "sample_rate": 44100,
+      "block_frames": 256,
+      "firmware_elf_sha256": "fa830f9cc868a065dcf2f61c6b1129b370f72b8681a53d670a52c531586280bc",
+      "application_sha256": "354e530912e5b5fb55281d6efe0150c6c275697443981111cce9660ffdcdef54"
+    },
+    {
+      "board": "xiao",
+      "sample_rate": 16000,
+      "block_frames": 256,
+      "firmware_elf_sha256": "cdbc01162503ab99e31b59ccbfecd1163d6b8963d0033ba75b16ca866aad30cb",
+      "application_sha256": "6eee2f0e87b4cc8d113ad81ace922451f0e22aa7d48efe87d1a1c61788e4e0b8"
+    },
+    {
+      "board": "amoled",
+      "sample_rate": 44100,
+      "block_frames": 256,
+      "firmware_elf_sha256": "bf1c41b0e7ff03e57b4a979c5e177554b11cc0581c64e0c3a9dc8050dc49048d",
+      "application_sha256": "caea0b017290c9ae9831d45c20f5b4f43ec4e84d46011a48df749b6e0e27dc6a"
+    },
+    {
+      "board": "amoled",
+      "sample_rate": 16000,
+      "block_frames": 256,
+      "firmware_elf_sha256": "af2e6b254a28f43cd3f6413578072ea164fe728b1f6a429cca8f4241a70a9ef3",
+      "application_sha256": "a822fe1702e74b7bbe8c1ce2301fd08bf7c9b6149064567a534410f588be848e"
+    }
+  ],
+  "changes": [
+    "Report configured SSID and password presence, never password/key bytes",
+    "Require explicit open-network choice in the browser",
+    "Suppress retries throughout configuration and serialize retry issuance",
+    "Stop/configure/start radio when applying saved settings"
+  ],
+  "driver_stub_tests": "Real apply_credentials and retry-loop prefix; success, failed init/stop/set/start, not-started stop and retry exclusion cases passed",
+  "hardware_switch_qualification": "Pending; original board removed and user requested no verification of the new board",
+  "user_report": "User subsequently reported all working; no assumption about exact new-board firmware identity"
+}

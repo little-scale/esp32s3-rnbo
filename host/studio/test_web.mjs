@@ -650,6 +650,38 @@ test('Wi-Fi setup controls do not use cached capabilities from a different USB b
   assert.doesNotMatch(app.get('wifi-observation').textContent,/Confirmed over USB/);
 });
 
+test('manual Wi-Fi saves require a password or explicit open-network choice', async () => {
+  const app=await openStudio();app.backend.wifi={...app.backend.wifi,supported:true,configured:true,
+    ssid:'Actual saved network',password_set:false};
+  await app.get('connect').fire('click');
+  app.get('wifi-ssid').value='New requested network';
+  assert.match(app.get('wifi-saved-network').textContent,/Actual saved network.*no password saved/);
+  assert.doesNotMatch(app.get('wifi-saved-network').textContent,/New requested network/);
+  await app.get('wifi-setup').fire('click');
+  assert.equal(app.calls.some(c=>c.path==='/api/wifi/setup'),false);
+  assert.match(app.get('wifi-feedback').textContent,/Enter the Wi-Fi password/);
+  app.get('wifi-password').value='discard-on-open';app.get('wifi-open').checked=true;
+  await app.get('wifi-open').fire('change');assert.equal(app.get('wifi-password').value,'');
+  await app.get('wifi-setup').fire('click');
+  assert.deepEqual(app.calls.find(c=>c.path==='/api/wifi/setup').body,{ssid:'New requested network',password:''});
+});
+
+test('scanned secured networks cannot be saved as open and changing SSID resets the open choice', async () => {
+  const app=await openStudio();app.backend.wifi.supported=true;
+  app.backend.networks=[{ssid:'Secured fixture',rssi:-42,channel:9,secure:true}];
+  await app.get('connect').fire('click');await app.get('wifi-scan').fire('click');
+  app.get('wifi-networks').value='Secured fixture';await app.get('wifi-networks').fire('change');
+  assert.equal(app.get('wifi-open').disabled,true);
+  await app.get('wifi-setup').fire('click');
+  assert.match(app.get('wifi-feedback').textContent,/network is secured.*password/);
+  assert.equal(app.calls.some(c=>c.path==='/api/wifi/setup'),false);
+  app.get('wifi-ssid').value='Open fixture';await app.get('wifi-ssid').fire('input');
+  assert.equal(app.get('wifi-open').disabled,false);
+  app.get('wifi-open').checked=true;await app.get('wifi-open').fire('change');
+  app.get('wifi-ssid').value='Another fixture';await app.get('wifi-ssid').fire('input');
+  assert.equal(app.get('wifi-open').checked,false);
+});
+
 test('saved Wi-Fi player connects and loads package with no USB device or serial tools', async () => {
   const app=await openStudio({environment:{python_serial:false},paired:[{id:'001122334455',label:'My Player',ip:'192.168.1.20'}]});
   app.backend.devices=[];await app.get('refresh-ports').fire('click');

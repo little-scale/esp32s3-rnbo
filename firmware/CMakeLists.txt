@@ -52,6 +52,19 @@ if(RNBO_S3_BOARD STREQUAL "amoled" AND RNBO_S3_COMPONENTS_DIR)
     # With offline components, their locked manifest requirements must remain
     # explicit even though Component Manager is disabled.
     include("${CMAKE_CURRENT_LIST_DIR}/boards/amoled/offline-dependencies.cmake")
+    if(RNBO_S3_PLAYER)
+        # Retain LVGL's fixed TLSF allocator but keep its 64 KiB object/style
+        # pool out of scarce internal RAM. DMA buffers remain internal.
+        math(EXPR lvgl_pool_address "${CONFIG_LV_MEM_ADDR}")
+        if(CONFIG_LV_MEM_CUSTOM OR NOT lvgl_pool_address EQUAL 0)
+            message(FATAL_ERROR "AMOLED player requires the fixed LVGL pool allocator")
+        endif()
+        idf_component_get_property(lvgl_library lvgl COMPONENT_LIB)
+        target_include_directories(${lvgl_library} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/components/board_display/include")
+        target_compile_definitions(${lvgl_library} PRIVATE
+            LV_MEM_POOL_INCLUDE="rnbo_lvgl_pool.h" LV_MEM_POOL_ALLOC=rnbo_lvgl_pool_alloc)
+        target_link_libraries(${lvgl_library} PRIVATE idf::heap)
+    endif()
 endif()
 
 if(RNBO_S3_BOARD STREQUAL "xiao")

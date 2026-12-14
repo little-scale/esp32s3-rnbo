@@ -176,7 +176,7 @@ class Studio:
         device = snapshot.get('device') or {}
         value = device.get('wifi')
         if type(value) is dict:
-            self.last_wifi = {key:value.get(key) for key in ('supported','configured','connected','ip','device_id','error') if key in value}
+            self.last_wifi = {key:value.get(key) for key in ('supported','configured','connected','ip','device_id','error','ssid','password_set') if key in value}
             self.wifi_observation = dict(observed_at=time.time(), transport=device.get('transport'),
                                          device_id=device.get('device_id'))
             identity = self.last_wifi.get('device_id')

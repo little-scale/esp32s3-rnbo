@@ -72,6 +72,15 @@ class WifiServerTests(unittest.TestCase):
         snapshot=self.studio.device_snapshot()
         self.assertTrue(snapshot['wifi_observation']['live']);self.assertEqual(snapshot['device']['wifi']['ip'],'192.168.1.7')
 
+    def test_wifi_status_exposes_saved_network_and_password_presence_without_password(self):
+        self.usb.device['wifi'].update(configured=True,ssid='Fixture network',password_set=False,password='must-not-publish')
+        result=self.studio.wifi_status()
+        self.assertEqual(result['wifi']['ssid'],'Fixture network')
+        self.assertIs(result['wifi']['password_set'],False)
+        self.assertNotIn('must-not-publish',json.dumps(result));self.assertNotIn('password',result['wifi'])
+        self.usb.device['wifi']['password_set']=True
+        self.assertIs(self.studio.wifi_status()['wifi']['password_set'],True)
+
     def test_offline_unpair_is_local_idempotent_and_retains_other_pairings_and_credentials(self):
         self.studio.setup_wifi(dict(ssid='Fixture network',password='fixture-password'))
         self.studio.pairings.put(dict(id='aabbccddeeff',label='Offline',ip='192.168.1.9',keyhex='1'*64))

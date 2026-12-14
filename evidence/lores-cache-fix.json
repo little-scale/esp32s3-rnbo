@@ -1,0 +1,52 @@
+{
+  "date": "2026-12-15",
+  "feature": "Native lores constant resonance cache correction",
+  "policy": "automatic normal native preparation; only constant comparison cast to number; original exports retained",
+  "cause": "Double literal 0.9 never equals its stored Float32 approximation; coefficient cache invalidated every sample",
+  "corrected_expression": "number(0.9) != __lores_01_last_resonance",
+  "filter_replay": {
+    "samples": 262144,
+    "blocks": 1024,
+    "before_cos_calls": 262144,
+    "after_cos_calls": 128,
+    "before_exp_calls": 262144,
+    "after_exp_calls": 128,
+    "different_float_samples": 0,
+    "max_abs_difference": 0
+  },
+  "full_patch_comparison": {
+    "qualified": false,
+    "reason": "Unchanged baseline renders differ even with identical CLI seed; generated random objects also seed from systemticks; use controlled filter replay for numerical comparison"
+  },
+  "hardware": {
+    "board": "Waveshare AMOLED1.8V2",
+    "sample_rate": 44100,
+    "block_frames": 256,
+    "reported_original_candidate_us": 5342,
+    "admission_limit_us": 5224,
+    "corrected_admission_passed": true,
+    "observed_runtime_us": [
+      1852,
+      1638,
+      2102
+    ],
+    "observed_peak_us": 2463,
+    "render_deadline_overruns": 0,
+    "nonfinite": 0,
+    "clipped": 0,
+    "volume_percent": 10,
+    "drawing_preserved": true
+  },
+  "measurement_limits": "Detached original screening time differs from runtime telemetry including PCM conversion; no exact percentage gain or isolated on-device object cost claim",
+  "tests": {
+    "cache_regressions_passed": 5,
+    "preparer_passed": 20,
+    "automatic_delay_passed": 7,
+    "native_intake_passed": 5
+  },
+  "limits": [
+    "Controlled finite filter outputs matched bit-for-bit on the host, not a deterministic full-patch audio capture",
+    "No broad precision rewrite, fast-math, scheduler narrowing or changed coefficient formula",
+    "No exhaustive resonance/input-domain or listening qualification"
+  ]
+}

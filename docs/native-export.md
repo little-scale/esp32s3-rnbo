@@ -39,6 +39,13 @@ Voice PE LED lists; it now applies to native exports for every supported board.
 Original export files and DSP algorithms remain unchanged. Archived importer
 qualification fixtures retain their separately pinned runtime fingerprints.
 
+Native preparation also corrects the [lores~ constant-resonance cache](lores-cache.md)
+when its compared Double literal cannot exactly match the stored Float32 value.
+Only that comparison is cast to the cache's `number` type. Coefficient math and
+filter state retain their exported expressions; unrecognised forms are retained.
+This is automatic for new builds from Studio or Max. Existing packages need a
+rebuild; no special option or object substitution is required.
+
 ## In Studio
 
 Run `./host/studio.sh`, then open [RNBO Studio](http://127.0.0.1:8788).

@@ -1,13 +1,36 @@
 # Implementation status — native export migration
 
+**15 December 2026 — AMOLED RAM and native lores~ correction:** The fixed 64 KiB
+LVGL object pool now lives in PSRAM, retaining its allocator and internal DMA/
+audio stacks. The 44.1 kHz AMOLED was flashed with readback/identity verification;
+internal free RAM rose from roughly 0.5 KiB to 56–58 KiB. Wi-Fi joined and web,
+OSC parameter delivery, authenticated status, display and touch passed. The
+native preparer also fixes a constant-resonance cache comparison that forced
+lores~ coefficients to recalculate for every sample. SawChords now passes
+admission and runs around 1.6–2.1 ms / block, with an observed 2.463 ms peak and
+no deadline misses in the recorded checks. Paired filter output bits matched
+over 262,144 samples. Both changes are automatic in future matching builds.
+See [AMOLED memory](amoled-memory.md), [lores~](lores-cache.md) and their evidence.
+
+**15 December 2026 — saved-network diagnostics and switch serialization:**
+USB status now reports saved SSID/password presence without returning secrets;
+manual setup requires a password or an explicit open-network choice. A second
+network joined after a diagnostic restart. Current shared code also serializes
+retry selection/issuance with configuration changes, and stops/configures/starts
+the station when applying settings. Driver-stub tests cover this path; physical
+switch testing is pending because the user replaced the board and asked not to
+verify the new unit. The user subsequently reported all working; no new-board
+verification was performed. All four Studio XIAO/AMOLED 44.1/16 kHz images were rebuilt.
+All 213 Python Studio checks and 64 browser checks pass. See [Wi-Fi](player-wifi.md).
+
 **15 December 2026 — USB Wi-Fi feedback and offline unpairing:** Studio now
 shows USB-confirmed connection/IP, retry errors, board identity and report time;
 cached reports are marked not live. Status is beside the connection controls
 with an explicit refresh. Saved pairings can be removed locally while offline,
 without touching board credentials. Active Wi-Fi sessions close only for the
 removed ID; USB sessions remain open. All 274 Studio software checks pass.
-The connected AMOLED sees its intended network, but still reports connection
-failures and no IP; association is not yet qualified. It reports only 479 bytes
+At that baseline the connected AMOLED saw its intended network, but reported
+connection failures and no IP. It reported only 479 bytes
 of free internal RAM, making memory pressure a diagnostic priority. The user
 reports the same board also fails on another network. No firmware or credentials
 were changed during diagnosis. See [player Wi-Fi](player-wifi.md) and the

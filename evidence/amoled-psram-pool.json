@@ -1,0 +1,57 @@
+{
+  "date": "2026-12-15",
+  "feature": "AMOLED fixed LVGL pool in PSRAM",
+  "pool_bytes": 65536,
+  "implementation": "LVGL fixed TLSF pool uses explicit SPIRAM|8BIT allocation; same capacity and allocator; internal DMA/audio/control unchanged; reused on reinit; no internal fallback",
+  "before_internal_free_bytes": 451,
+  "before_firmware": "08040953b934e0422955eef17e42486a05457ec133ebb7035e4244d60e14d061",
+  "initial_hardware_firmware": "bc655f4039ec3efab1367d1dd9298d0bca087299cdaba6bce8d63b2eedf20472",
+  "flash": {
+    "mode": "update",
+    "backup_requested": false,
+    "application_readback_verified": true,
+    "running_identity_verified": true,
+    "audio_progress_verified": true,
+    "credentials_resent": false
+  },
+  "observation": {
+    "samples": 16,
+    "duration_seconds": 30.260186,
+    "all_joined": true,
+    "internal_free_min": 59107,
+    "internal_free_max": 59143,
+    "internal_largest_free_min": 51200
+  },
+  "functional": {
+    "user_display_and_touch_confirmed": true,
+    "http_page_schema_values_status": 200,
+    "http_parameter_delivery": true,
+    "osc_parameter_delivery": true,
+    "authenticated_wifi_status": true,
+    "returned_to_usb": true,
+    "parameter_value_retained": true,
+    "final_internal_free_bytes": 57691,
+    "web_stack_high_water_bytes": 3852
+  },
+  "second_network": {
+    "user_changed_network": true,
+    "initial_reason": 201,
+    "board_scan_rssi_dbm": -42,
+    "diagnostic_firmware": "fed05ed2a1014edf51e4318002484f85abea524b95722832c80067dedfa7fbcb",
+    "password_was_present": true,
+    "joined_after_restart": true
+  },
+  "tests": {
+    "lvgl_pool": true,
+    "network_status_secret_free": true,
+    "network_reconfigure_driver_stubs": true,
+    "python_studio_passed": 213,
+    "browser_passed": 64
+  },
+  "limits": [
+    "44.1 kHz AMOLED executed; 16 kHz AMOLED build only",
+    "Final retry/configuration serialization hardware test not performed after the user replaced the board and asked not to verify it",
+    "User subsequently reported all working; no new-board verification was performed",
+    "No exhaustive router, power-cycle or long-duration soak claim"
+  ]
+}

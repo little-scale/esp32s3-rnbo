@@ -12,7 +12,7 @@
     connecting: false, connectedPort: '', connectedTransport: 'usb', connectedDeviceId: '',
     device: null, deviceError: '', parameters: [], parameterKey: '',
     portSerials: new Map(), portsInitialized: false,
-    wifi: {}, wifiObservation: {}, paired: [], pairedInitialized: false, refreshingWifi: false, pairingListKey: '',
+    wifi: {}, wifiObservation: {}, wifiNetworks: [], paired: [], pairedInitialized: false, refreshingWifi: false, pairingListKey: '',
     nodes: null, nodeOptionsLoaded: false,
     installWifi: {configured:false,ssid:'',open_network:false},
     jobTimer: null, parsingTimer: null, refreshing: false, pollingDevice: false,
@@ -245,7 +245,10 @@
     $('copy-board-id').disabled = !boardId;
     const usbReady = play && usb && selectedConnected && isPlayer && !working && !serialMissing;
     const setup = usbReady && state.wifi.device_id === state.device.device_id && state.wifi.supported === true;
-    $('wifi-ssid').disabled = !setup; $('wifi-password').disabled = !setup;
+    const scannedSecure = state.wifiNetworks.some(network => network.ssid === $('wifi-ssid').value && network.secure);
+    if (scannedSecure) $('wifi-open').checked = false;
+    $('wifi-open').disabled = !setup || scannedSecure;
+    $('wifi-ssid').disabled = !setup; $('wifi-password').disabled = !setup || $('wifi-open').checked;
     $('wifi-setup').disabled = !setup;
     $('wifi-scan').disabled = !setup;
     $('wifi-networks').disabled = !setup;
@@ -883,6 +886,8 @@
     $('wifi-usb-ip').value = observation.transport === 'usb' && wifi.connected ? String(wifi.ip || '').slice(0, 64) : '';
     $('wifi-error').hidden = !wifi.error;
     $('wifi-error').textContent = wifi.error ? String(wifi.error).slice(0, 300) : '';
+    $('wifi-saved-network').textContent = wifi.configured && typeof wifi.ssid === 'string'
+      ? `Saved on board: ${wifi.ssid.slice(0, 32)} · ${wifi.password_set === true ? 'password saved' : wifi.password_set === false ? 'no password saved (open network)' : 'password status unavailable'}` : '';
   }
 
   async function unpairWifi(id) {
@@ -914,6 +919,7 @@
   }
 
   function clearNetworks() {
+    state.wifiNetworks = [];
     const prompt = document.createElement('option'); prompt.value = ''; prompt.textContent = 'Choose a network…';
     $('wifi-networks').replaceChildren(prompt); $('wifi-scan-results').hidden = true;
   }
@@ -933,6 +939,7 @@
         option.textContent = `${n.ssid} · ${n.rssi} dBm · ${n.secure ? 'secured' : 'open'}`;
         return option;
       });
+      state.wifiNetworks = networks;
       $('wifi-networks').append(...options); $('wifi-scan-results').hidden = networks.length === 0;
       $('wifi-scan-status').textContent = networks.length ? `${networks.length} networks found. Choose one or enter a hidden network manually.`
         : 'No named networks found. You can enter a hidden network manually.';
@@ -944,8 +951,16 @@
   async function configureWifi(forget = false) {
     if ($(forget ? 'wifi-forget' : 'wifi-setup').disabled) return;
     const password = $('wifi-password').value;
+    if (!forget && (!password || $('wifi-open').checked)) {
+      const secured = state.wifiNetworks.some(network => network.ssid === $('wifi-ssid').value && network.secure);
+      if (!$('wifi-open').checked || secured) {
+        $('wifi-feedback').textContent = secured ? 'This network is secured. Enter its password before saving.'
+          : 'Enter the Wi-Fi password, or explicitly choose an open network.';
+        return;
+      }
+    }
     $('wifi-password').value = ''; // Never retain a sent password in the page.
-    const fields = forget ? {} : {ssid:$('wifi-ssid').value, password};
+    const fields = forget ? {} : {ssid:$('wifi-ssid').value, password:$('wifi-open').checked ? '' : password};
     state.operation = 'wifi-setup'; cancelQueuedControls(); updateButtons(); message();
     $('wifi-feedback').textContent = forget ? 'Forgetting Wi-Fi settings…' : 'Sending settings over USB…';
     try {
@@ -1316,7 +1331,10 @@
   $('wifi-scan').addEventListener('click', scanWifi);
   $('wifi-networks').addEventListener('change', () => {
     if (!$('wifi-networks').disabled && $('wifi-networks').value) $('wifi-ssid').value = $('wifi-networks').value;
+    $('wifi-open').checked = false; updateButtons();
   });
+  $('wifi-ssid').addEventListener('input', () => { $('wifi-open').checked = false; updateButtons(); });
+  $('wifi-open').addEventListener('change', () => { if ($('wifi-open').checked) $('wifi-password').value = ''; updateButtons(); });
   $('wifi-setup').addEventListener('click', () => configureWifi(false));
   $('wifi-forget').addEventListener('click', () => configureWifi(true));
   $('wifi-refresh').addEventListener('click', refreshWifi);
