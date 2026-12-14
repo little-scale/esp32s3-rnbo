@@ -298,6 +298,15 @@ class HTTPTests(unittest.TestCase):
                 action.assert_called_once_with(data,**({'scan':True} if path.endswith('/scan') else {}))
                 action.reset_mock()
 
+    def test_local_unpair_route_requires_csrf_and_never_uses_board_forget(self):
+        studio=self.server.studio;data={'id':'001122334455'}
+        with patch.object(studio,'unpair_wifi',return_value={'removed_id':data['id']}) as remove, patch.object(studio,'forget_wifi') as forget:
+            code,_,_=self.request('/api/wifi/unpair',data,headers={'Content-Type':'application/json'})
+            self.assertEqual(code,400);remove.assert_not_called()
+            code,raw,_=self.request('/api/wifi/unpair',data,headers={'Content-Type':'application/json','X-Studio-Token':studio.token})
+            self.assertEqual(code,200);self.assertEqual(json.loads(raw)['removed_id'],data['id'])
+            remove.assert_called_once_with(data);forget.assert_not_called()
+
     def test_saved_install_wifi_routes_require_csrf_and_only_return_metadata(self):
         studio=self.server.studio
         headers={'Content-Type':'application/json','X-Studio-Token':studio.token}

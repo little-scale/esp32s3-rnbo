@@ -53,7 +53,10 @@ pairing or the connection cannot be confirmed, Studio reports **Player installed
 Wi-Fi setup needs attention** and keeps the verified firmware installation as
 successful. It does not automatically repeat the credential command or reflash.
 Keep USB connected, choose **Load & play**, and use its existing **Wi-Fi setup**
-section to finish. Reflashing is not necessary.
+section to finish. It shows the board's retry error, last USB check and IP address;
+use **Refresh USB status** even when this computer is on a different network.
+Reflashing is not necessary. Offline local pairing removal is available under
+**Saved Wi-Fi pairings**; see [USB status and unpairing](player-wifi.md).
 
 Studio waits up to 20 seconds for association/DHCP after saving the board's
 settings. A board that takes longer can still join afterwards. Saved pairings
@@ -76,5 +79,8 @@ returns a password.
 
 Simulated-device tests cover flash-before-credentials ordering, distinct pairing
 keys across boards, failed flash, lost Wi-Fi setup, DHCP timeout, identity mismatch,
-private file permissions and secret-free jobs/responses. Physical fresh-board
-enrollment remains pending.
+private file permissions and secret-free jobs/responses. The first physical
+AMOLED installation passed image/readback/boot checks and subsequently confirmed
+saved Wi-Fi settings and a local pairing over USB. Network joining remains
+unconfirmed: the visible target network produced retry errors rather than an IP
+address. Complete physical enrollment qualification therefore remains pending.

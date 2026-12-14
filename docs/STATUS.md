@@ -1,12 +1,26 @@
 # Implementation status — native export migration
 
+**15 December 2026 — USB Wi-Fi feedback and offline unpairing:** Studio now
+shows USB-confirmed connection/IP, retry errors, board identity and report time;
+cached reports are marked not live. Status is beside the connection controls
+with an explicit refresh. Saved pairings can be removed locally while offline,
+without touching board credentials. Active Wi-Fi sessions close only for the
+removed ID; USB sessions remain open. All 274 Studio software checks pass.
+The connected AMOLED sees its intended network, but still reports connection
+failures and no IP; association is not yet qualified. It reports only 479 bytes
+of free internal RAM, making memory pressure a diagnostic priority. The user
+reports the same board also fails on another network. No firmware or credentials
+were changed during diagnosis. See [player Wi-Fi](player-wifi.md) and the
+[verification record](../evidence/studio-wifi-status-unpair.json).
+
 **15 December 2026 — saved Wi-Fi for fresh installs:** Studio can privately save
 an SSID/password on this computer and configure/pair each new XIAO or AMOLED
 after its firmware installation is verified. Credentials stay outside firmware
 ZIPs, source artifacts and public jobs. Each board receives a unique pairing
 key. Wi-Fi failure is reported separately from a successful firmware install;
-normal updates preserve existing board Wi-Fi. Physical enrollment qualification
-is pending. All 264 Studio software checks pass. See
+normal updates preserve existing board Wi-Fi. Physical flash/readback/boot and
+saved-setting confirmation passed on AMOLED; association remains pending.
+The original 264 Studio software checks passed. See
 [fresh-install Wi-Fi](first-install-wifi.md) and the
 [verification record](../evidence/fresh-install-wifi.json).
 

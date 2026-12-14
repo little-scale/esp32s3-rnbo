@@ -1,5 +1,11 @@
 # RNBO ESP32 Studio
 
+**Wi-Fi setup & status · via USB** shows the board's connection state, retry
+errors, last-check time and selectable IP address, even when this computer is
+on a different network. **Saved Wi-Fi pairings → Remove pairing** removes an
+offline unit locally without clearing its board settings. **Clear board Wi-Fi
+& unpair** is the separate USB action. See [player Wi-Fi](../../docs/player-wifi.md).
+
 Use **Network nodes · set all volumes** in the Instrument column to find players
 on a private subnet and apply one master-volume percentage to all ready paired
 nodes. Discovery is explicit; every change has signed status readback, and

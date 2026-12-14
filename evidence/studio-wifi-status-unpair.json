@@ -1,0 +1,73 @@
+{
+  "date": "2026-12-15",
+  "feature": "Studio USB Wi-Fi feedback and offline local unpairing",
+  "scope": "Host server and browser only; player firmware unchanged",
+  "checks": {
+    "python_studio": {
+      "command": "python3 -m unittest discover -s host/studio -p 'test_*.py'",
+      "passed": 212
+    },
+    "browser_unit": {
+      "command": "node --test host/studio/test_web.mjs",
+      "passed": 62
+    },
+    "browser_review": {
+      "browser": "Chrome",
+      "verified": [
+        "USB source, board ID and check time",
+        "live retry errors and no-IP state",
+        "manual USB refresh",
+        "saved pairing labels, selectable IDs and per-entry removal controls"
+      ]
+    },
+    "unpair_regressions": [
+      "offline and idempotent removal",
+      "matching Wi-Fi session closed even if its socket is already offline",
+      "existing USB and unrelated Wi-Fi sessions retained",
+      "no board or credential I/O",
+      "other local pairings and saved installation credentials retained",
+      "stale network volume reviews invalidated",
+      "busy, malformed ID and CSRF rejection",
+      "frontend target pinned; no automatic retry or substitute connection"
+    ],
+    "feedback_regressions": [
+      "source/time metadata on fresh USB reports",
+      "cached and busy reports marked not live",
+      "DHCP address reflected by existing status polling",
+      "retry error visible",
+      "capabilities from a different board cannot enable setup"
+    ]
+  },
+  "hardware_observation": {
+    "board": "Waveshare AMOLED 1.8 V2",
+    "rate": 44100,
+    "block_frames": 256,
+    "main_loaded": false,
+    "flash_receipt": "Image/readback/boot verification passed on the user-initiated first install",
+    "wifi_configured": true,
+    "wifi_connected": false,
+    "ip_confirmed": false,
+    "target_seen": true,
+    "target_channel": 9,
+    "target_rssi_dbm": -53,
+    "disconnect_reasons_observed": [
+      4,
+      205
+    ],
+    "internal_free_bytes_reported": 479,
+    "psram_free_bytes_reported": 8246024,
+    "web_started": true,
+    "web_start_internal_free_bytes": 14451,
+    "interpretation": "Target visible, but association not qualified. Very low internal RAM is a candidate to investigate; wrong credentials or a specific root cause have not been established.",
+    "diagnostic_actions": "USB status and a nearby-network scan on an empty player; no firmware, credentials, package, pause or volume changes by the test runner",
+    "user_report": "The same board also fails to join a second network.",
+    "web_task_stack_configured_bytes": 12288,
+    "web_startup_order": "player_remote_start is called before esp_wifi_start in apply_credentials."
+  },
+  "limits": [
+    "No real credentials were resent to test the UI",
+    "Offline unpairing automated tests use isolated temporary stores; no test-runner removal of real pairings",
+    "Successful DHCP/IP browser presentation uses simulated USB data; this board did not join its network",
+    "No firmware memory fix or hardware performance claim"
+  ]
+}

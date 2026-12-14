@@ -159,6 +159,7 @@ class Studio:
         self.network_bridge = None
         self.last_ports = []
         self.last_wifi = {'supported': False, 'configured': False, 'connected': False, 'paired': False, 'ip': '', 'device_id': ''}
+        self.wifi_observation = {}
         self.components = Path(components).expanduser().resolve() if components else None
         self.jobs = {}
         self.firmwares = {}
@@ -176,12 +177,14 @@ class Studio:
         value = device.get('wifi')
         if type(value) is dict:
             self.last_wifi = {key:value.get(key) for key in ('supported','configured','connected','ip','device_id','error') if key in value}
+            self.wifi_observation = dict(observed_at=time.time(), transport=device.get('transport'),
+                                         device_id=device.get('device_id'))
             identity = self.last_wifi.get('device_id')
             if isinstance(identity, str) and re.fullmatch(r'[0-9a-f]{12}', identity):
                 if self.last_wifi.get('connected') and self.last_wifi.get('ip'):
                     try: self.pairings.update_ip(identity,self.last_wifi['ip'])
                     except ValueError: self.last_wifi['error'] = 'Wireless control requires a private IPv4 network; USB remains available'
-        return snapshot
+        return dict(snapshot, wifi_observation=dict(self.wifi_observation, live=type(value) is dict))
 
     def device_snapshot(self):
         with self.lock:
@@ -221,15 +224,44 @@ class Studio:
                 raise ValueError('The selected player connection changed')
             return self._remember_wifi(self.active_bridge.configure_midi(data['mode']))
 
+    def _wifi_response(self, *, live=False):
+        result = dict(self.last_wifi)
+        paired = self.pairings.public_list()
+        result['paired'] = any(p['id'] == result.get('device_id') for p in paired)
+        return dict(wifi=result, paired=paired, observation=dict(self.wifi_observation, live=live))
+
     def wifi_status(self):
+        live = False
         if not self.worker.locked():
             try:
-                self.device_snapshot()
+                live = self.device_snapshot().get('wifi_observation', {}).get('live', False)
             except RuntimeError:
                 pass  # Another ordinary status/control may own the device.
-        result = dict(self.last_wifi)
-        result['paired'] = any(p['id'] == result.get('device_id') for p in self.pairings.public_list())
-        return dict(wifi=result, paired=self.pairings.public_list())
+        return self._wifi_response(live=live)
+
+    def unpair_wifi(self, data):
+        """Forget one local pairing, including offline nodes. Never change board credentials."""
+        identity = data.get('id')
+        if (set(data) != {'id'} or type(identity) is not str
+                or not re.fullmatch(r'[0-9a-f]{12}', identity)):
+            raise ValueError('Choose the saved board ID to remove from Studio')
+        with self.lock:
+            if self.stopping.is_set() or not self.worker.acquire(blocking=False):
+                raise ValueError('Wait for the current Studio operation before removing a pairing')
+            try:
+                disconnected = False
+                network = self.network_bridge
+                if network is not None and network.paired_device_id == identity:
+                    network.disconnect()
+                    if self.active_bridge is network:
+                        self.active_bridge = self.bridge
+                        disconnected = True
+                    self.network_bridge = None
+                self.pairings.remove(identity)
+                self.nodes.review = None
+                return dict(self._wifi_response(), removed_id=identity, disconnected=disconnected)
+            finally:
+                self.worker.release()
 
     def node_options(self):
         from host.studio.nodes import network_options
@@ -321,7 +353,7 @@ class Studio:
             except ValueError: pass
         self.pairings.put(dict(id=identity,ip=address,keyhex=key,label=before.get('board_model') or before.get('board') or 'RNBO player'))
         self._remember_wifi(snapshot)
-        return self.wifi_status()
+        return self._wifi_response(live=True)
 
     def save_install_wifi(self, data, *, forget=False):
         with self.lock:
@@ -377,7 +409,7 @@ class Studio:
             snapshot = self.bridge.forget_wifi()
             if before.get('device_id'): self.pairings.remove(before['device_id'])
             self._remember_wifi(snapshot)
-            return self.wifi_status()
+            return self._wifi_response(live=True)
         finally: self.worker.release()
 
     def environment(self):
@@ -1034,6 +1066,7 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == '/api/wifi/scan': self.send(200, studio.scan_wifi())
             elif self.path == '/api/wifi/setup': self.send(200, studio.setup_wifi(data))
             elif self.path == '/api/wifi/forget': self.send(200, studio.forget_wifi())
+            elif self.path == '/api/wifi/unpair': self.send(200, studio.unpair_wifi(data))
             elif self.path == '/api/wifi/connect': self.send(200, studio.connect_wifi(data))
             elif self.path == '/api/nodes/scan': self.send(200, studio.control_nodes(data, scan=True))
             elif self.path == '/api/nodes/volume': self.send(200, studio.control_nodes(data))

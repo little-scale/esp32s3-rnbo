@@ -108,7 +108,11 @@ async function openStudio({parameters = [], environment = {}, paired = [], linke
     devices,
     result: {kind: 'package', title: 'Test patch', package_bytes: 12345, parameters: [], sample_rate: 44100, block_frames: 256},
   };
-  const snapshot = () => ({device: backend.device, parameters: backend.parameters});
+  const observation = () => ({observed_at:1765750000,transport:backend.device?.transport || 'usb',
+    device_id:backend.wifi.device_id,live:Boolean(backend.device)});
+  const wifiResponse = () => ({wifi:backend.wifi,paired:backend.paired,observation:observation()});
+  const snapshot = () => ({device: backend.device, parameters: backend.parameters,
+    wifi_observation:observation()});
   const fetch = async (path, options) => {
     assert.match(path, /^\/api\//, 'The mock must intercept every request');
     if (options.method === 'POST') assert.equal(options.headers['X-Studio-Token'], 'test-token');
@@ -126,7 +130,17 @@ async function openStudio({parameters = [], environment = {}, paired = [], linke
       : {inspection:'paired-review',port:body.port,device_id:'001122334455',engine:'synthdef',rate:backend.dualRate||16000,ready:true};
     else if (path === '/api/dual/action') data = {job:{id:'paired-job',state:backend.dualActionError?'failed':'done',
       error:backend.dualActionError,result:{kind:'dual-runtime',engine:body.action==='synthdef'?'synthdef':'rnbo',rate:body.rate}}};
-    else if (path === '/api/wifi') data = {wifi:backend.wifi,paired:backend.paired};
+    else if (path === '/api/wifi') data = wifiResponse();
+    else if (path === '/api/wifi/unpair') {
+      if (backend.unpairHandler) data=await backend.unpairHandler(body);
+      else {
+        const disconnected=backend.device?.transport==='wifi' && backend.device?.device_id===body.id;
+        if(disconnected) backend.device=null;
+        backend.paired=backend.paired.filter(player=>player.id!==body.id);
+        backend.wifi={...backend.wifi,paired:backend.paired.some(player=>player.id===backend.wifi.device_id)};
+        data={...wifiResponse(),removed_id:body.id,disconnected};
+      }
+    }
     else if (path === '/api/nodes/options') data={subnets:['192.168.1.0/24'],default:'192.168.1.0/24'};
     else if (path === '/api/install-wifi') data=backend.installWifi;
     else if (path === '/api/install-wifi/save') {
@@ -145,10 +159,10 @@ async function openStudio({parameters = [], environment = {}, paired = [], linke
     else if (path === '/api/wifi/setup') {
       if (backend.wifiSetupHandler) data = await backend.wifiSetupHandler(body);
       else { backend.wifi={...backend.wifi,supported:true,configured:true,connected:true,paired:true,ip:'192.168.1.20'};
-        backend.paired=[{id:backend.wifi.device_id,label:'Player',ip:backend.wifi.ip}];data={wifi:backend.wifi,paired:backend.paired}; }
+        backend.paired=[{id:backend.wifi.device_id,label:'Player',ip:backend.wifi.ip}];data=wifiResponse(); }
     } else if (path === '/api/wifi/forget') {
       backend.wifi={...backend.wifi,configured:false,connected:false,paired:false};backend.paired=[];
-      data={wifi:backend.wifi,paired:[]};
+      data=wifiResponse();
     } else if (path === '/api/wifi/connect') {
       if (backend.wifiConnectError) data={error:backend.wifiConnectError};
       else { backend.device={runtime:'rnbo-esp32s3-player',board:'xiao',transport:'wifi',device_id:body.id,generation:1,panic:false,volume:50,rate:44100,block_frames:256,render_us:1000,peak_us:6000};data=snapshot(); }
@@ -557,6 +571,83 @@ test('Wi-Fi setup is USB-only and clears password before sending without display
   await app.get('wifi-forget').fire('click');
   assert.equal(app.get('wifi-device').value,'');assert.equal(app.get('wifi-forget').disabled,true);
   assert.deepEqual(app.calls.find(c=>c.path==='/api/wifi/forget').body,{});
+});
+
+test('USB Wi-Fi feedback follows live errors and DHCP without switching networks or transports', async () => {
+  const app=await openStudio();app.get('transport').value='usb';app.backend.wifi={...app.backend.wifi,supported:true,configured:true,
+    connected:false,ip:'',error:'Wi-Fi disconnected (reason 205); retrying'};
+  await app.get('connect').fire('click');
+  assert.equal(app.get('wifi-setup-panel').hidden,false);
+  assert.match(app.get('wifi-status').textContent,/not connected.*no IP/);
+  assert.match(app.get('wifi-observation').textContent,/Confirmed over USB.*001122334455/);
+  assert.match(app.get('wifi-error').textContent,/205/);assert.equal(app.get('wifi-usb-ip').value,'');
+  const count=app.calls.filter(call=>call.path==='/api/wifi').length;
+  await app.get('wifi-refresh').fire('click');
+  assert.equal(app.calls.filter(call=>call.path==='/api/wifi').length,count+1);
+  app.backend.wifi={...app.backend.wifi,connected:true,ip:'192.168.1.8',error:''};
+  app.backend.device.wifi=app.backend.wifi;
+  await app.runInterval(1800);
+  assert.match(app.get('wifi-status').textContent,/Wi-Fi connected.*192.168.1.8/);
+  assert.equal(app.get('wifi-usb-ip').value,'192.168.1.8');assert.equal(app.get('wifi-error').hidden,true);
+  assert.equal(app.get('transport').value,'usb');
+  assert.equal(app.calls.some(call=>call.path==='/api/wifi/connect'),false);
+  app.backend.device=null;await app.runInterval(1800);
+  assert.match(app.get('wifi-status').textContent,/Last report \(not live\)/);
+  assert.doesNotMatch(app.get('wifi-observation').textContent,/Confirmed/);
+  assert.equal(app.get('wifi-refresh').disabled,true);
+});
+
+test('saved offline pairing removal is available over USB and retains USB and board Wi-Fi settings', async () => {
+  const app=await openStudio({paired:[{id:'001122334455',label:'This board',ip:'192.168.1.20'},
+    {id:'aabbccddeeff',label:'Offline board',ip:'192.168.1.22'}]});
+  app.backend.wifi={...app.backend.wifi,supported:true,configured:true};
+  await app.get('connect').fire('click');
+  assert.equal(app.get('wifi-pairings-panel').hidden,false);
+  assert.match(app.get('wifi-pairings').querySelectorAll('code')[1].textContent,/aabbccddeeff/);
+  app.get('nodes-subnet').value='192.168.1.0/24';await app.get('nodes-subnet').fire('input');
+  await app.get('nodes-scan').fire('click');assert.equal(app.get('nodes-apply').disabled,false);
+  await app.get('wifi-pairings').querySelectorAll('button')[1].fire('click');
+  assert.deepEqual(app.calls.find(call=>call.path==='/api/wifi/unpair').body,{id:'aabbccddeeff'});
+  assert.equal(app.backend.paired.length,1);assert.equal(app.get('nodes-apply').disabled,true);
+  assert.equal(app.get('pause').disabled,false);assert.equal(app.backend.wifi.configured,true);
+  assert.equal(app.calls.some(call=>call.path==='/api/wifi/forget'),false);
+  assert.match(app.get('wifi-unpair-status').textContent,/Removed aabbccddeeff.*unchanged/);
+});
+
+test('unpairing the selected Wi-Fi player disconnects it without substituting another saved player', async () => {
+  const app=await openStudio({paired:[{id:'001122334455',label:'Current',ip:'192.168.1.20'},
+    {id:'aabbccddeeff',label:'Other',ip:'192.168.1.21'}]});
+  app.get('transport').value='wifi';await app.get('transport').fire('change');await app.get('connect').fire('click');
+  assert.equal(app.get('pause').disabled,false);
+  await app.get('wifi-pairings').querySelectorAll('button')[0].fire('click');
+  assert.equal(app.get('wifi-device').value,'');assert.equal(app.get('pause').disabled,true);
+  assert.equal(app.get('connect').disabled,true);
+  assert.equal(app.calls.filter(call=>call.path==='/api/wifi/connect').length,1);
+  assert.equal(app.calls.filter(call=>call.path==='/api/connect').length,0);
+});
+
+test('pairing removal pins the clicked ID, disables overlapping changes and never retries an error', async () => {
+  const app=await openStudio({paired:[{id:'001122334455',label:'First',ip:'192.168.1.20'},
+    {id:'aabbccddeeff',label:'Second',ip:'192.168.1.21'}]});
+  let finish;
+  app.backend.unpairHandler=body=>{
+    assert.equal(body.id,'aabbccddeeff');
+    return new Promise(resolve=>{finish=resolve;});
+  };
+  const click=app.get('wifi-pairings').querySelectorAll('button')[1].fire('click');await settle();
+  assert.equal(app.get('wifi-pairings').querySelectorAll('button')[0].disabled,true);
+  assert.equal(app.get('wifi-setup').disabled,true);
+  finish({error:'Temporary storage failure'});await click;
+  assert.equal(app.backend.paired.length,2);assert.match(app.get('wifi-unpair-status').textContent,/Could not remove aabbccddeeff/);
+  await app.runInterval(6000);
+  assert.equal(app.calls.filter(call=>call.path==='/api/wifi/unpair').length,1);
+});
+
+test('Wi-Fi setup controls do not use cached capabilities from a different USB board', async () => {
+  const app=await openStudio();app.backend.wifi={...app.backend.wifi,supported:true,configured:true,device_id:'aabbccddeeff'};
+  await app.get('connect').fire('click');
+  assert.equal(app.get('wifi-setup').disabled,true);assert.equal(app.get('wifi-forget').disabled,true);
+  assert.doesNotMatch(app.get('wifi-observation').textContent,/Confirmed over USB/);
 });
 
 test('saved Wi-Fi player connects and loads package with no USB device or serial tools', async () => {

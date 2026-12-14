@@ -411,6 +411,11 @@ class NetworkBridge(DeviceBridge):
     def connect(self, port=None):
         return self.connect_network(port)
 
+    @property
+    def paired_device_id(self):
+        """Local identity, available even after the socket closes; no network I/O."""
+        return self._record['id']
+
     def node_identity(self):
         if self._stream is None or self._stream.closed:
             return None

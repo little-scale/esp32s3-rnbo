@@ -12,7 +12,7 @@
     connecting: false, connectedPort: '', connectedTransport: 'usb', connectedDeviceId: '',
     device: null, deviceError: '', parameters: [], parameterKey: '',
     portSerials: new Map(), portsInitialized: false,
-    wifi: {}, paired: [], pairedInitialized: false, refreshingWifi: false,
+    wifi: {}, wifiObservation: {}, paired: [], pairedInitialized: false, refreshingWifi: false, pairingListKey: '',
     nodes: null, nodeOptionsLoaded: false,
     installWifi: {configured:false,ssid:'',open_network:false},
     jobTimer: null, parsingTimer: null, refreshing: false, pollingDevice: false,
@@ -227,7 +227,7 @@
     $('connect-recovery').hidden = !play || !usb || !hasTarget || !state.deviceError;
     $('runtime-controls').hidden = !play || !selectedConnected;
     $('resources').hidden = !play || !selectedConnected;
-    $('wifi-setup-panel').hidden = !play || !usb || !selectedConnected || !isPlayer;
+    $('wifi-setup-panel').hidden = !play || !usb;
     $('running-main').textContent = selectedConnected
       ? state.device.main?.name ? `${state.device.main.name}${state.device.paused ? ' · paused' : ''}` : 'No Main patch loaded'
       : 'Not connected to the selected player';
@@ -243,7 +243,8 @@
       $('copy-id-status').textContent = '';
     }
     $('copy-board-id').disabled = !boardId;
-    const setup = play && usb && selectedConnected && isPlayer && state.wifi.supported === true && !working && !serialMissing;
+    const usbReady = play && usb && selectedConnected && isPlayer && !working && !serialMissing;
+    const setup = usbReady && state.wifi.device_id === state.device.device_id && state.wifi.supported === true;
     $('wifi-ssid').disabled = !setup; $('wifi-password').disabled = !setup;
     $('wifi-setup').disabled = !setup;
     $('wifi-scan').disabled = !setup;
@@ -251,6 +252,8 @@
     $('wifi-scan').textContent = state.operation === 'wifi-scan' ? 'Scanning…' : 'Scan nearby networks';
     $('wifi-scan').setAttribute('aria-busy', String(state.operation === 'wifi-scan'));
     $('wifi-forget').disabled = !setup || !state.wifi.configured;
+    $('wifi-refresh').disabled = !usbReady || state.refreshingWifi;
+    for (const button of $('wifi-pairings').querySelectorAll('button')) button.disabled = working || !state.csrf || !state.reachable;
     updateFirmwareControls(working);
     updateDualControls(working, availableArtifact);
     const nodeValue = Number($('nodes-volume').value);
@@ -824,8 +827,9 @@
 
   function renderWifi(response, preferCurrent = false) {
     state.wifi = response && typeof response.wifi === 'object' && response.wifi ? response.wifi : {};
+    state.wifiObservation = response?.observation || {};
     state.paired = Array.isArray(response?.paired) ? response.paired.filter(p => p && typeof p.id === 'string'
-      && p.id.length > 0 && p.id.length <= 128).slice(0, 32) : [];
+      && /^[0-9a-f]{12}$/.test(p.id)).slice(0, 64) : [];
     const current = $('wifi-device').value;
     let selected = state.paired.some(p => p.id === current) ? current : '';
     if (preferCurrent || (!state.pairedInitialized && !current)) {
@@ -839,14 +843,62 @@
       return option;
     }));
     $('wifi-device').value = selected; state.pairedInitialized = true;
-    const wifi = state.wifi;
-    $('wifi-status').textContent = wifi.connected
+    const listKey = JSON.stringify(state.paired);
+    if (listKey !== state.pairingListKey) {
+      state.pairingListKey = listKey;
+      $('wifi-pairings').replaceChildren(...state.paired.map(player => {
+        const row = document.createElement('li');
+        const label = document.createElement('strong'); label.textContent = String(player.label || 'RNBO player').slice(0, 160);
+        const identity = document.createElement('code'); identity.textContent = `${player.id}${player.ip ? ` · ${String(player.ip).slice(0, 64)}` : ' · no saved IP'}`;
+        const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'quiet';
+        remove.textContent = 'Remove pairing'; remove.setAttribute('aria-label', `Remove pairing ${player.id} from Studio`);
+        remove.addEventListener('click', () => unpairWifi(player.id));
+        row.append(label, identity, remove); return row;
+      }));
+      if (!state.paired.length) {
+        const empty = document.createElement('li'); empty.textContent = 'No saved Wi-Fi pairings.'; $('wifi-pairings').append(empty);
+      }
+    }
+    renderWifiStatus();
+    updateButtons();
+  }
+
+  function renderWifiStatus() {
+    const wifi = state.wifi, observation = state.wifiObservation;
+    const matching = selectedConnection() && state.device?.transport === 'usb'
+      && wifi.device_id === state.device.device_id && observation.device_id === state.device.device_id
+      && observation.transport === 'usb';
+    const live = matching && observation.live === true;
+    const description = wifi.connected
       ? `Wi-Fi connected${wifi.ip ? ` · ${String(wifi.ip).slice(0, 64)}` : ''}${wifi.paired ? ' · paired with Studio' : ''}`
-      : wifi.configured ? 'Wi-Fi settings saved. Waiting for the network connection.'
+      : wifi.configured ? 'Wi-Fi settings saved · not connected · no IP address yet. The board is retrying.'
       : wifi.supported ? 'No Wi-Fi network configured. Enter its settings below while connected by USB.'
       : state.device && state.connectedTransport === 'usb' ? 'This firmware does not offer Wi-Fi setup. Install an updated player to use it.'
       : 'Connect by USB to set up Wi-Fi.';
-    updateButtons();
+    $('wifi-status').textContent = !observation.observed_at ? 'Connect USB to read the board’s Wi-Fi status.'
+      : live ? description : `Last report (not live): ${description}`;
+    const checked = finite(observation.observed_at) ? new Date(observation.observed_at * 1000).toLocaleTimeString() : '';
+    $('wifi-observation').textContent = observation.observed_at
+      ? `${live ? 'Confirmed over USB' : `Last ${observation.transport === 'usb' ? 'USB' : 'Wi-Fi'} report`} · board ${observation.device_id || 'unknown'} · checked ${checked}${live ? '' : '. Connect USB and refresh to confirm.'}` : '';
+    $('wifi-usb-ip').value = observation.transport === 'usb' && wifi.connected ? String(wifi.ip || '').slice(0, 64) : '';
+    $('wifi-error').hidden = !wifi.error;
+    $('wifi-error').textContent = wifi.error ? String(wifi.error).slice(0, 300) : '';
+  }
+
+  async function unpairWifi(id) {
+    if (busy() || !state.csrf || !state.reachable) return;
+    state.operation = 'wifi-unpair'; cancelQueuedControls(); updateButtons();
+    $('wifi-unpair-status').textContent = `Removing ${id} from Studio…`;
+    try {
+      const response = await api('/api/wifi/unpair', {id});
+      state.nodes = null; $('nodes-list').replaceChildren();
+      $('nodes-status').textContent = 'Pairing changed. Find network nodes again before setting volumes.';
+      if (response.disconnected) renderDevice({device:null, parameters:[]});
+      renderWifi(response);
+      $('wifi-unpair-status').textContent = `Removed ${id} from Studio. Board Wi-Fi settings are unchanged; pair over USB to restore access.`;
+    } catch (_) {
+      $('wifi-unpair-status').textContent = `Could not remove ${id}. Refresh saved pairings and try again.`;
+    } finally { state.operation = null; updateButtons(); }
   }
 
   async function refreshWifi() {
@@ -854,10 +906,11 @@
     state.refreshingWifi = true;
     try { renderWifi(await api('/api/wifi')); }
     catch (_) {
-      state.wifi = {};
-      $('wifi-status').textContent = 'Wi-Fi status unavailable. USB remains available.';
+      state.wifiObservation = {...state.wifiObservation, live:false};
+      renderWifiStatus();
+      $('wifi-status').textContent = `Could not refresh Wi-Fi status. ${$('wifi-status').textContent}`;
       updateButtons();
-    } finally { state.refreshingWifi = false; }
+    } finally { state.refreshingWifi = false; updateButtons(); }
   }
 
   function clearNetworks() {
@@ -897,7 +950,7 @@
     $('wifi-feedback').textContent = forget ? 'Forgetting Wi-Fi settings…' : 'Sending settings over USB…';
     try {
       renderWifi(await api(forget ? '/api/wifi/forget' : '/api/wifi/setup', fields), !forget);
-      $('wifi-feedback').textContent = forget ? 'Wi-Fi settings and saved pairing removed.' : 'Settings sent. Wait for Wi-Fi to connect, then select Wi-Fi above.';
+      $('wifi-feedback').textContent = forget ? 'Wi-Fi settings and saved pairing removed.' : 'The board confirmed saved settings over USB. Connection status and IP update above; keep USB connected while it joins.';
       if (forget) $('wifi-ssid').value = '';
     } catch (error) {
       $('wifi-feedback').textContent = forget ? 'Could not forget Wi-Fi. Check the USB connection.' : 'Could not save Wi-Fi. Check the USB connection and try again.';
@@ -996,6 +1049,11 @@
     state.device = response.device || null;
     if (Array.isArray(response.parameters)) state.parameters = response.parameters;
     const device = state.device;
+    if (device?.wifi) {
+      state.wifi = {...device.wifi, paired:state.paired.some(player => player.id === device.device_id)};
+      state.wifiObservation = response.wifi_observation || {};
+    } else if (!device) state.wifiObservation = {...state.wifiObservation, live:false};
+    renderWifiStatus();
     const remote = device?.remote_control;
     const remoteIp = device?.wifi?.connected ? device.wifi.ip : '';
     const remoteLive = remote?.version === 1 && remote?.web_started && /^\d{1,3}(\.\d{1,3}){3}$/.test(remoteIp)
@@ -1261,6 +1319,7 @@
   });
   $('wifi-setup').addEventListener('click', () => configureWifi(false));
   $('wifi-forget').addEventListener('click', () => configureWifi(true));
+  $('wifi-refresh').addEventListener('click', refreshWifi);
   $('copy-board-id').addEventListener('click', async () => {
     const id = $('wifi-board-id').value;
     if (!id) return;

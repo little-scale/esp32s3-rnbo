@@ -53,6 +53,63 @@ class WifiServerTests(unittest.TestCase):
         self.assertEqual(self.studio.wifi_status()['paired'][0]['ip'],'192.168.1.23')
         with patch.object(self.studio.pairings,'_write',side_effect=AssertionError('unchanged status must not rewrite storage')):
             self.studio.wifi_status()
+
+    def test_wifi_reports_source_time_and_error_without_claiming_cached_status_is_live(self):
+        self.usb.device['wifi'].update(configured=True, error='Wi-Fi disconnected (reason 205); retrying')
+        with patch.object(s.time, 'time', return_value=1234):
+            result=self.studio.wifi_status()
+        self.assertEqual(result['observation'],dict(observed_at=1234,transport='usb',device_id=IDENTITY,live=True))
+        self.assertIn('205',result['wifi']['error']);self.assertFalse(result['wifi']['connected'])
+        with patch.object(self.usb,'snapshot',return_value=dict(device=None,parameters=[])):
+            cached=self.studio.wifi_status()
+        self.assertFalse(cached['observation']['live']);self.assertEqual(cached['observation']['observed_at'],1234)
+        self.studio.worker.acquire()
+        try:
+            with patch.object(self.usb,'snapshot',side_effect=AssertionError('busy must not read USB')):
+                self.assertFalse(self.studio.wifi_status()['observation']['live'])
+        finally:self.studio.worker.release()
+        self.usb.device['wifi'].update(connected=True,ip='192.168.1.7',error='')
+        snapshot=self.studio.device_snapshot()
+        self.assertTrue(snapshot['wifi_observation']['live']);self.assertEqual(snapshot['device']['wifi']['ip'],'192.168.1.7')
+
+    def test_offline_unpair_is_local_idempotent_and_retains_other_pairings_and_credentials(self):
+        self.studio.setup_wifi(dict(ssid='Fixture network',password='fixture-password'))
+        self.studio.pairings.put(dict(id='aabbccddeeff',label='Offline',ip='192.168.1.9',keyhex='1'*64))
+        self.studio.install_wifi_store.save(dict(ssid='Fixture network',password='fixture-password',keep_password=False))
+        self.studio.nodes.review=dict(token='old-review')
+        before=copy.deepcopy(self.usb.device);calls=list(self.usb.calls)
+        with patch.object(self.usb,'snapshot',side_effect=AssertionError('local unpair must not query any board')):
+            result=self.studio.unpair_wifi(dict(id='aabbccddeeff'))
+            again=self.studio.unpair_wifi(dict(id='aabbccddeeff'))
+        self.assertEqual(result['removed_id'],'aabbccddeeff');self.assertFalse(result['disconnected'])
+        self.assertEqual([p['id']for p in result['paired']],[IDENTITY]);self.assertEqual(result,again)
+        self.assertIsNone(self.studio.nodes.review);self.assertEqual(self.usb.calls,calls)
+        self.assertEqual(self.usb.device,before);self.assertTrue(self.studio.install_wifi_store.public()['configured'])
+        result=self.studio.unpair_wifi(dict(id=IDENTITY))
+        self.assertFalse(result['wifi']['paired']);self.assertTrue(result['wifi']['configured'])
+        self.assertIs(self.studio.active_bridge,self.usb);self.assertEqual(self.usb.calls,calls)
+
+    def test_unpair_closes_only_matching_wifi_session_even_when_already_offline(self):
+        from host.studio.network import NetworkBridge
+        record=dict(id=IDENTITY,label='XIAO',ip='192.168.1.3',keyhex='a'*64)
+        self.studio.pairings.put(record)
+        network=NetworkBridge(record)
+        self.studio.network_bridge=network;self.studio.active_bridge=network
+        with patch.object(network,'disconnect') as disconnect:
+            self.studio.unpair_wifi(dict(id='aabbccddeeff'));disconnect.assert_not_called()
+            result=self.studio.unpair_wifi(dict(id=IDENTITY));disconnect.assert_called_once_with()
+        self.assertTrue(result['disconnected']);self.assertIsNone(self.studio.network_bridge)
+        self.assertIs(self.studio.active_bridge,self.usb);self.assertEqual(self.usb.calls,[])
+
+    def test_unpair_validates_id_fields_and_blocks_concurrent_work(self):
+        self.studio.pairings.put(dict(id=IDENTITY,label='XIAO',ip='',keyhex='a'*64))
+        for payload in ({},{'id':True},{'id':'../pairings.json'},{'id':IDENTITY,'all':True}):
+            with self.assertRaises(ValueError):self.studio.unpair_wifi(payload)
+        self.studio.worker.acquire()
+        try:
+            with self.assertRaisesRegex(ValueError,'Wait'):self.studio.unpair_wifi(dict(id=IDENTITY))
+        finally:self.studio.worker.release()
+        self.assertEqual(len(self.studio.pairings.public_list()),1);self.assertEqual(self.usb.calls,[])
     def test_scanning_is_usb_only_does_not_pair_and_releases_worker_on_failure(self):
         self.assertEqual(self.studio.scan_wifi()['networks'][0]['ssid'],'Test network')
         self.assertEqual(self.studio.pairings.public_list(),[])
