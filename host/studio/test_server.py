@@ -285,6 +285,19 @@ class HTTPTests(unittest.TestCase):
         code,_,_=self.request('/api/execute',{'cmd':'bad'},{'Content-Type':'application/json','X-Studio-Token':self.server.studio.token})
         self.assertEqual(code,404)
 
+    def test_network_node_actions_require_csrf_and_use_only_batch_controller(self):
+        studio=self.server.studio
+        headers={'Content-Type':'application/json','X-Studio-Token':studio.token}
+        with patch.object(studio,'control_nodes',return_value={'scan':'review','nodes':[]}) as action:
+            for path, data in (('/api/nodes/scan',{'subnet':'192.168.1.0/24'}),
+                               ('/api/nodes/volume',{'scan':'review','value':3})):
+                code,_,_=self.request(path,data,headers={'Content-Type':'application/json'})
+                self.assertEqual(code,400);action.assert_not_called()
+                code,_,_=self.request(path,data,headers=headers)
+                self.assertEqual(code,200)
+                action.assert_called_once_with(data,**({'scan':True} if path.endswith('/scan') else {}))
+                action.reset_mock()
+
     def test_firmware_http_open_is_read_only_and_flashing_requires_session_token(self):
         from test_firmware import payload
         studio=self.server.studio

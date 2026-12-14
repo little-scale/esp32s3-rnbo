@@ -84,6 +84,19 @@
         <p id="remote-player" class="hint" hidden><a id="remote-player-link" target="_blank" rel="noopener noreferrer">Open board parameter page</a><br><span id="remote-osc-address"></span></p>
         <p id="connect-recovery" class="hint" hidden>Connect USB looks for a running RNBO player. For a new board or one running other firmware, choose <strong>First install</strong> above.</p>
       </div>
+      <details id="network-nodes" class="network-nodes">
+        <summary>Network nodes · set all volumes</summary>
+        <p class="hint">Find RNBO players on this network and set their master volume in one action. Paused nodes stay paused. Pair each node over USB once before controlling it.</p>
+        <label for="nodes-subnet">Network subnet</label>
+        <input id="nodes-subnet" type="text" list="nodes-subnets" maxlength="32" autocomplete="off" spellcheck="false" placeholder="192.168.1.0/24">
+        <datalist id="nodes-subnets"></datalist>
+        <button id="nodes-scan" class="quiet wide" type="button" disabled>Find network nodes</button>
+        <p id="nodes-status" class="hint" role="status">Choose a subnet, then find nodes. Scanning does not change audio.</p>
+        <ul id="nodes-list" class="nodes-list" aria-label="Discovered network nodes"></ul>
+        <label for="nodes-volume">Master volume for all ready nodes (%)</label>
+        <div class="connect-row"><input id="nodes-volume" type="number" min="0" max="100" step="1" value="0"><button id="nodes-apply" class="secondary" type="button" disabled>Set all volumes</button></div>
+        <p class="hint">Applies only to the nodes in the latest scan. Values are confirmed per node; unavailable nodes are reported. Changes are not sample-synchronised.</p>
+      </details>
       <section id="dual-panel" class="firmware-uploader" aria-labelledby="dual-title" hidden>
         <h3 id="dual-title">XIAO · SC/RNBO dual boot</h3>
         <p class="hint">Use an already commissioned SC/RNBO pair with both apps at the same native rate, 16 or 44.1 kHz. This keeps both engines, their saved programs and Wi-Fi settings. Close the SynthDef Studio USB connection first.</p>

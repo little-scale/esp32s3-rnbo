@@ -1,0 +1,40 @@
+{
+  "format": "rnbo-network-node-volume-v1",
+  "date": "2026-12-15",
+  "firmware_changed": false,
+  "firmware_ram_added_bytes": 0,
+  "background_discovery": false,
+  "scope": "On-demand private IPv4 subnet discovery and authenticated master-volume control for reachable paired nodes",
+  "safeguards": [
+    "read-only greeting discovery",
+    "HMAC pairing authentication",
+    "fixed reviewed batch targets",
+    "0\u2013100 integer percentages",
+    "per-node volume readback",
+    "paused state retained",
+    "current Wi-Fi session reused",
+    "no USB access or target switching",
+    "no automatic mutation retries",
+    "changed/expired/consumed batch rejected",
+    "keys omitted from public results"
+  ],
+  "limits": {
+    "subnet_addresses": 256,
+    "probe_workers": 16,
+    "control_workers": 8,
+    "scan_validity_seconds": 300
+  },
+  "checks": [
+    {
+      "command": "python3 -m unittest discover -s host/studio -p 'test_*.py'",
+      "passed": 194
+    },
+    {
+      "command": "node --test host/studio/test_web.mjs",
+      "passed": 53
+    }
+  ],
+  "browser_check": "Network section opens; local subnet suggested; read-only scan completes; no reachable nodes found and group volume remains disabled",
+  "real_node_volumes_changed": false,
+  "physical_multi_node_qualification": "pending"
+}

@@ -1,5 +1,11 @@
 # RNBO ESP32 Studio
 
+Use **Network nodes · set all volumes** in the Instrument column to find players
+on a private subnet and apply one master-volume percentage to all ready paired
+nodes. Discovery is explicit; every change has signed status readback, and
+paused nodes stay paused. No player firmware update is needed. See
+[network-node control](../../docs/network-nodes.md).
+
 Select **AMOLED 1.8 V2 · 16 kHz / 256** for the secondary AMOLED player.
 Its matching firmware is **Waveshare AMOLED 1.8 V2 · 16 kHz / 256** under
 **Update player → Current player firmware**. The standard 44.1 kHz option remains.

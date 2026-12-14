@@ -411,5 +411,21 @@ class NetworkBridge(DeviceBridge):
     def connect(self, port=None):
         return self.connect_network(port)
 
+    def node_identity(self):
+        if self._stream is None or self._stream.closed:
+            return None
+        return dict(id=self._record['id'], ip=self._ip)
+
+    def node_info(self):
+        from host.studio.nodes import checked_info
+        with self._exclusive():
+            return checked_info(self._exchange(('player-info',), 'runtime')[0])
+
+    def node_volume(self, value, firmware):
+        from host.studio.nodes import set_volume
+        with self._exclusive():
+            return set_volume(lambda command: self._exchange((command,), None)[0], value, firmware,
+                              clock=self._clock, sleep=self._sleep)
+
     def flash(self, *args, **kwargs):
         raise DeviceError('Player firmware installation requires USB; Wi-Fi only loads patch packages')

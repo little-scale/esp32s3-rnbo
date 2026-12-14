@@ -13,6 +13,7 @@
     device: null, deviceError: '', parameters: [], parameterKey: '',
     portSerials: new Map(), portsInitialized: false,
     wifi: {}, paired: [], pairedInitialized: false, refreshingWifi: false,
+    nodes: null, nodeOptionsLoaded: false,
     jobTimer: null, parsingTimer: null, refreshing: false, pollingDevice: false,
     controlEpoch: 0, controlQueue: Promise.resolve(), controlTimers: new Map(),
   };
@@ -238,6 +239,15 @@
     $('wifi-forget').disabled = !setup || !state.wifi.configured;
     updateFirmwareControls(working);
     updateDualControls(working, availableArtifact);
+    const nodeValue = Number($('nodes-volume').value);
+    const validVolume = $('nodes-volume').value.trim() !== '' && Number.isInteger(nodeValue) && nodeValue >= 0 && nodeValue <= 100;
+    $('nodes-scan').disabled = working || !state.csrf || !state.reachable || !$('nodes-subnet').value.trim();
+    $('nodes-subnet').disabled = working;
+    $('nodes-volume').disabled = working;
+    $('nodes-apply').disabled = working || !state.csrf || !state.reachable || !state.nodes?.scan || !state.nodes.controllable || !validVolume;
+    $('nodes-scan').textContent = state.operation === 'nodes-scan' ? 'Finding nodes…' : 'Find network nodes';
+    $('nodes-apply').textContent = state.operation === 'nodes-volume' ? 'Setting volumes…'
+      : state.nodes?.controllable && validVolume ? `Set ${state.nodes.controllable} ${state.nodes.controllable === 1 ? 'node' : 'nodes'} to ${nodeValue}%` : 'Set all volumes';
     $('compile').disabled = !state.reachable || !state.csrf || !state.valid || working || missingTools().length > 0;
     $('open-package').disabled = !state.reachable || !state.csrf || working;
     $('connect').disabled = !play || !state.csrf || !hasTarget || working || serialMissing;
@@ -1093,6 +1103,8 @@
         state.firmware = null; state.currentFirmware = null; $('firmware-choice').value = '';
         $('firmware-status').textContent = 'Studio restarted. Select current firmware or open its ZIP again.';
         resetFlashOptions();
+        state.nodes = null; state.nodeOptionsLoaded = false; $('nodes-list').replaceChildren();
+        $('nodes-status').textContent = 'Studio restarted. Find network nodes again before setting volumes.';
         message('The local server restarted. Compile the patch again before uploading.');
       }
       state.csrf = response.csrf || ''; state.environment = response.environment || {};
@@ -1248,6 +1260,64 @@
   $('dual-inspect').addEventListener('click',inspectDual);
   for(const action of ['rnbo','synthdef','update','upload']) $('dual-'+action).addEventListener('click',()=>pairedAction(action));
   $('connect').addEventListener('click', connect);
+  function renderNodes(value) {
+    state.nodes = value;
+    $('nodes-list').replaceChildren();
+    for (const node of value.nodes || []) {
+      const item = document.createElement('li');
+      const title = document.createElement('strong'); title.textContent = node.label;
+      const address = document.createElement('code'); address.textContent = `${node.id} · ${node.ip}`;
+      const status = document.createElement('span');
+      status.textContent = `${node.status}${finite(node.volume) ? ' · ' + node.volume + '%' : ''}`;
+      item.append(title, address, status); $('nodes-list').append(item);
+    }
+    updateButtons();
+  }
+
+  $('network-nodes').addEventListener('toggle', async () => {
+    if (!$('network-nodes').open || state.nodeOptionsLoaded || !state.csrf) return;
+    state.nodeOptionsLoaded = true;
+    try {
+      const result = await api('/api/nodes/options');
+      for (const subnet of result.subnets || []) {
+        const option = document.createElement('option'); option.value = subnet; $('nodes-subnets').append(option);
+      }
+      if (!$('nodes-subnet').value.trim()) $('nodes-subnet').value = result.default || '';
+    } catch (error) { state.nodeOptionsLoaded = false; $('nodes-status').textContent = error.message; }
+    updateButtons();
+  });
+  $('nodes-subnet').addEventListener('input', () => {
+    renderNodes({scan:null,nodes:[],controllable:0});
+    $('nodes-status').textContent = 'Network changed. Find nodes before setting volumes.';
+  });
+  $('nodes-volume').addEventListener('input', updateButtons);
+  $('nodes-scan').addEventListener('click', async () => {
+    if ($('nodes-scan').disabled) return;
+    state.operation = 'nodes-scan'; cancelQueuedControls(); renderNodes({scan:null,nodes:[],controllable:0});
+    $('nodes-status').textContent = 'Looking for RNBO players and checking saved pairings…';
+    try {
+      const result = await api('/api/nodes/scan', {subnet:$('nodes-subnet').value.trim()});
+      renderNodes(result);
+      const found = result.nodes.filter(node => node.found !== false).length;
+      $('nodes-status').textContent = `Found ${found} ${found === 1 ? 'node' : 'nodes'}; ${result.controllable} ready for volume control. Scanning did not change audio.`;
+    } catch (error) { $('nodes-status').textContent = error.message; }
+    finally { state.operation = null; await refreshStatus(); updateButtons(); }
+  });
+  $('nodes-apply').addEventListener('click', async () => {
+    if ($('nodes-apply').disabled) return;
+    const scan = state.nodes.scan, value = Number($('nodes-volume').value);
+    state.operation = 'nodes-volume'; cancelQueuedControls(); updateButtons();
+    $('nodes-status').textContent = `Setting discovered nodes to ${value}%…`;
+    try {
+      const result = await api('/api/nodes/volume', {scan,value}); renderNodes(result);
+      $('nodes-status').textContent = `Confirmed ${result.confirmed}/${result.attempted} nodes at ${value}%. ${result.skipped} unavailable or unpaired nodes skipped.`
+        + (result.confirmed < result.attempted ? ' Unconfirmed nodes may have changed. Scan again before retrying.' : '');
+    } catch (error) {
+      if (state.nodes) state.nodes.scan = null;
+      $('nodes-status').textContent = `${error.message} Scan again before retrying.`;
+    } finally { state.operation = null; await refreshStatus(); updateButtons(); }
+  });
+
   $('volume').addEventListener('input', () => {
     $('volume-value').textContent = `${$('volume').value}%`;
     scheduleControl({action: 'volume', value: Number($('volume').value)}, 'volume');

@@ -28,6 +28,10 @@ running other firmware. First install erases the unit. Flash backups are
 optional and off by default; enable the backup checkbox when needed. Image,
 board and write verification always run. Normal patch-package uploads remain separate.
 
+Studio also supports [network-node volume control](docs/network-nodes.md):
+find paired RNBO players on a subnet and set all their master volumes in one
+action, with per-node confirmation and no firmware update.
+
 Both boards share the same module ABI and player code: **Seeed XIAO ESP32-S3**
 with stereo I²S, and **Waveshare ESP32-S3 Touch AMOLED 1.8 V2** with its display,
 touch controls and ES8311 mono output. Install the player once; replacing a

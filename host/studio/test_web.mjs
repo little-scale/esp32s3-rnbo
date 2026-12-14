@@ -102,6 +102,7 @@ async function openStudio({parameters = [], environment = {}, paired = [], linke
     firmwareOptions:['xiao','amoled'].map((board,i)=>({id:board,board,available:true,sha256:(i?'b':'a').repeat(64),firmware_elf_sha256:(i?'d':'c').repeat(64),built_at:'2026-11-07T00:00:00Z'})),
     wifi:{supported:false,configured:false,connected:false,paired:false,device_id:'001122334455'},
     paired, wifiSetupHandler:null, wifiConnectError:null, networks:[], wifiScanHandler:null,
+    nodeScanHandler:null, nodeVolumeHandler:null,
     devices,
     result: {kind: 'package', title: 'Test patch', package_bytes: 12345, parameters: [], sample_rate: 44100, block_frames: 256},
   };
@@ -124,6 +125,14 @@ async function openStudio({parameters = [], environment = {}, paired = [], linke
     else if (path === '/api/dual/action') data = {job:{id:'paired-job',state:backend.dualActionError?'failed':'done',
       error:backend.dualActionError,result:{kind:'dual-runtime',engine:body.action==='synthdef'?'synthdef':'rnbo',rate:body.rate}}};
     else if (path === '/api/wifi') data = {wifi:backend.wifi,paired:backend.paired};
+    else if (path === '/api/nodes/options') data={subnets:['192.168.1.0/24'],default:'192.168.1.0/24'};
+    else if (path === '/api/nodes/scan') data=backend.nodeScanHandler ? await backend.nodeScanHandler(body) : {
+      scan:'node-review',subnet:body.subnet,controllable:2,nodes:[
+        {id:'001122334455',ip:'192.168.1.2',label:'First',status:'Ready',controllable:true,found:true,volume:50},
+        {id:'001122334466',ip:'192.168.1.3',label:'Second',status:'Ready',controllable:true,found:true,volume:10},
+        {id:'001122334477',ip:'192.168.1.4',label:'Unpaired',status:'Pair over USB first',controllable:false,found:true,volume:null}]};
+    else if (path === '/api/nodes/volume') data=backend.nodeVolumeHandler ? await backend.nodeVolumeHandler(body) : {
+      scan:'next-review',controllable:2,confirmed:2,attempted:2,skipped:1,nodes:[]};
     else if (path === '/api/wifi/scan') data=backend.wifiScanHandler ? await backend.wifiScanHandler(body) : {networks:backend.networks};
     else if (path === '/api/wifi/setup') {
       if (backend.wifiSetupHandler) data = await backend.wifiSetupHandler(body);
@@ -1012,4 +1021,63 @@ test('AMOLED native16 profile retains its board, startup volume and independent 
   app.get('firmware-choice').value='amoled-16000';await app.get('firmware-choice').fire('change');
   assert.match(app.get('firmware-status').textContent,/AMOLED.*16 kHz.*Patch-area touch/s);
   assert.equal(app.calls.some(c=>c.path==='/api/firmware/upload'),false);
+});
+
+test('network node discovery is explicit and group volume sends one pinned batch without changing the selected connection',async()=>{
+  const app=await openStudio();app.get('transport').value='usb';
+  assert.equal(app.calls.some(c=>c.path.startsWith('/api/nodes/')),false);
+  app.get('network-nodes').open=true;await app.get('network-nodes').fire('toggle');
+  assert.equal(app.get('nodes-subnet').value,'192.168.1.0/24');
+  assert.equal(app.calls.some(c=>c.path==='/api/nodes/scan'||c.path==='/api/nodes/volume'),false);
+  assert.equal(app.get('nodes-apply').disabled,true);
+  await app.get('nodes-scan').fire('click');
+  assert.equal(app.get('nodes-list').children.length,3);
+  assert.match(app.get('nodes-status').textContent,/Found 3 nodes; 2 ready/);
+  app.get('nodes-volume').value='13';await app.get('nodes-volume').fire('input');
+  assert.match(app.get('nodes-apply').textContent,/Set 2 nodes to 13%/);
+  assert.equal(app.calls.some(c=>c.path==='/api/nodes/volume'),false);
+  await app.get('nodes-apply').fire('click');
+  assert.deepEqual(app.calls.find(c=>c.path==='/api/nodes/volume').body,{scan:'node-review',value:13});
+  assert.match(app.get('nodes-status').textContent,/Confirmed 2\/2 nodes at 13%/);
+  assert.equal(app.get('nodes-apply').disabled,false,'confirmed batches return a fresh token for another explicit change');
+  assert.equal(app.calls.some(c=>['/api/connect','/api/wifi/connect','/api/upload','/api/control'].includes(c.path)),false);
+  assert.equal(app.get('transport').value,'usb');
+});
+
+test('node volume rejects invalid input and changed subnets discard the reviewed targets',async()=>{
+  const app=await openStudio();app.get('nodes-subnet').value='192.168.1.0/24';
+  await app.get('nodes-subnet').fire('input');await app.get('nodes-scan').fire('click');
+  for(const value of ['', '-1','101','0.5','abc']) {
+    app.get('nodes-volume').value=value;await app.get('nodes-volume').fire('input');
+    assert.equal(app.get('nodes-apply').disabled,true);
+  }
+  app.get('nodes-volume').value='0';await app.get('nodes-volume').fire('input');
+  assert.equal(app.get('nodes-apply').disabled,false);
+  app.get('nodes-subnet').value='192.168.2.0/24';await app.get('nodes-subnet').fire('input');
+  assert.equal(app.get('nodes-apply').disabled,true);assert.equal(app.get('nodes-list').children.length,0);
+});
+
+test('partial node volume failure requires a new scan and is never retried automatically',async()=>{
+  const app=await openStudio();app.get('nodes-subnet').value='192.168.1.0/24';
+  await app.get('nodes-subnet').fire('input');await app.get('nodes-scan').fire('click');
+  app.backend.nodeVolumeHandler=()=>({scan:null,controllable:0,confirmed:1,attempted:2,skipped:1,nodes:[]});
+  await app.get('nodes-apply').fire('click');
+  assert.match(app.get('nodes-status').textContent,/Confirmed 1\/2/);
+  assert.match(app.get('nodes-status').textContent,/may have changed/);
+  assert.equal(app.get('nodes-apply').disabled,true);
+  await app.runInterval(1800);await app.runInterval(6000);
+  assert.equal(app.calls.filter(c=>c.path==='/api/nodes/volume').length,1);
+});
+
+test('group volume locks other actions while pending and lost HTTP replies require discovery again',async()=>{
+  const app=await openStudio();app.get('nodes-subnet').value='192.168.1.0/24';
+  await app.get('nodes-subnet').fire('input');await app.get('nodes-scan').fire('click');
+  let reject;
+  app.backend.nodeVolumeHandler=()=>new Promise((_,fail)=>{reject=fail;});
+  const pending=app.get('nodes-apply').fire('click');await settle();
+  assert.equal(app.get('nodes-apply').disabled,true);assert.equal(app.get('nodes-scan').disabled,true);
+  assert.equal(app.get('task-first-install').disabled,true);
+  reject(Error('Connection lost'));await pending;
+  assert.equal(app.get('nodes-apply').disabled,true);
+  assert.match(app.get('nodes-status').textContent,/Scan again/);
 });

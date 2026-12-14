@@ -151,6 +151,8 @@ class Studio:
         self.bridge = bridge
         from host.studio.network import PairingStore
         self.pairings = PairingStore(PRIVATE / 'pairings.json')
+        from host.studio.nodes import NetworkNodes
+        self.nodes = NetworkNodes(self.pairings)
         self.active_bridge = bridge
         self.network_bridge = None
         self.last_ports = []
@@ -226,6 +228,37 @@ class Studio:
         result = dict(self.last_wifi)
         result['paired'] = any(p['id'] == result.get('device_id') for p in self.pairings.public_list())
         return dict(wifi=result, paired=self.pairings.public_list())
+
+    def node_options(self):
+        from host.studio.nodes import network_options
+        return network_options(self.pairings.public_list())
+
+    def _active_node(self):
+        bridge = self.network_bridge
+        if bridge is None or self.active_bridge is not bridge:
+            return None
+        identity = bridge.node_identity()
+        if not identity:
+            return None
+        try:
+            record = self.pairings.get(identity['id'])
+        except RuntimeError:
+            return None
+        if not bridge.matches_pairing(record, identity['ip']):
+            return None
+        return dict(identity, info=bridge.node_info, volume=bridge.node_volume)
+
+    def control_nodes(self, data, *, scan=False):
+        if set(data) != ({'subnet'} if scan else {'scan', 'value'}):
+            raise ValueError('Choose a subnet to scan, or the discovered nodes and a volume')
+        with self.lock:
+            if self.stopping.is_set() or not self.worker.acquire(blocking=False):
+                raise ValueError('Wait for the current Studio operation before controlling network nodes')
+        try:
+            active = self._active_node()
+            return self.nodes.scan(data['subnet'], active) if scan else self.nodes.volume(data['scan'], data['value'], active)
+        finally:
+            self.worker.release()
 
     def connect_usb(self, port):
         with self.lock:
@@ -903,6 +936,7 @@ class Handler(BaseHTTPRequestHandler):
             elif url.path == '/api/devices': self.send(200, {'devices':studio.scan_devices()})
             elif url.path == '/api/device': self.send(200, studio.device_snapshot())
             elif url.path == '/api/wifi': self.send(200, studio.wifi_status())
+            elif url.path == '/api/nodes/options': self.send(200, studio.node_options())
             elif url.path == '/api/firmware/options': self.send(200, {'firmwares':firmware.current_options()})
             elif url.path == '/api/dual/options': self.send(200, self.server.studio.paired_xiao.options(int(query.get('rate',['16000'])[0])))
             elif url.path == '/api/job': self.send(200, {'job':studio.job(query.get('id', [''])[0])})
@@ -945,6 +979,8 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == '/api/wifi/setup': self.send(200, studio.setup_wifi(data))
             elif self.path == '/api/wifi/forget': self.send(200, studio.forget_wifi())
             elif self.path == '/api/wifi/connect': self.send(200, studio.connect_wifi(data))
+            elif self.path == '/api/nodes/scan': self.send(200, studio.control_nodes(data, scan=True))
+            elif self.path == '/api/nodes/volume': self.send(200, studio.control_nodes(data))
             elif self.path == '/api/disconnect':
                 studio.active_bridge.disconnect(); self.send(200, {'device':None, 'parameters':[]})
             elif self.path == '/api/control': self.send(200, studio.control_device(data))

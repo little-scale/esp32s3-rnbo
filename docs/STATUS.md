@@ -1,5 +1,13 @@
 # Implementation status — native export migration
 
+**15 December 2026 — network-node master volume:** Studio can discover RNBO
+players on an explicitly chosen private IPv4 subnet and set one percentage
+across all ready paired nodes, retaining paused state and the selected connection.
+The computer reuses existing authenticated player commands; firmware/DSP and
+firmware RAM are unchanged. Results include per-node readback, partial failures
+and unpaired/offline nodes. Physical multi-node qualification is pending. See
+[network-node control](network-nodes.md).
+
 **14 December 2026 — native message-list build compatibility:** A genuine
 Max-exported SawChords patch exposed GCC 14's array-bounds diagnostic while
 initializing a four-value message. Native exports now reuse the constant-bound
