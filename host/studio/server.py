@@ -294,6 +294,17 @@ class Studio:
         finally:
             self.worker.release()
 
+    def control_node_volume(self, data):
+        if set(data) != {'id', 'value'}:
+            raise ValueError('Choose one paired board ID and a volume')
+        with self.lock:
+            if self.stopping.is_set() or not self.worker.acquire(blocking=False):
+                raise ValueError('Wait for the current Studio operation before changing node volume')
+        try:
+            return self.nodes.volume_one(data['id'], data['value'], self._active_node())
+        finally:
+            self.worker.release()
+
     def connect_usb(self, port):
         with self.lock:
             if self.worker.locked(): raise ValueError('Wait for the current build or upload')
@@ -1070,6 +1081,7 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == '/api/wifi/connect': self.send(200, studio.connect_wifi(data))
             elif self.path == '/api/nodes/scan': self.send(200, studio.control_nodes(data, scan=True))
             elif self.path == '/api/nodes/volume': self.send(200, studio.control_nodes(data))
+            elif self.path == '/api/nodes/volume-one': self.send(200, studio.control_node_volume(data))
             elif self.path == '/api/install-wifi/save': self.send(200, studio.save_install_wifi(data))
             elif self.path == '/api/install-wifi/forget': self.send(200, studio.save_install_wifi(data, forget=True))
             elif self.path == '/api/disconnect':

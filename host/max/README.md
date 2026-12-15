@@ -98,6 +98,34 @@ does not update that package: use `build_upload` to include the current edits.
 After a Studio/helper restart or a Studio port change, build again first.
 
 The helper belongs in the surrounding **Max patch**, alongside `rnbo~`.
+
+## Live node volume
+
+Send `volume wifi <paired_board_id> <percent>` to `rnbo.studio` or
+`rnbo.instrument`, for example:
+
+```text
+volume wifi 2884853ad390 25
+```
+
+This sets that node's live master volume to **25%**. Use whole percentages from
+0 to 100; zero silences its output without pausing the patch. The explicit board
+ID is required, even with one saved pairing. Pair in Studio first and keep the
+computer on a network that can reach the node's saved address. Find nodes again
+in Studio if DHCP changed that address.
+
+No build or previous upload is needed. This does not replace the patch, change
+the package's startup volume, resume paused audio, install firmware or open USB.
+The selected Studio connection stays in place; its authenticated Wi-Fi session
+is reused when it is already connected to the requested node. A firmware update
+is not needed, but use the updated helper scripts and Studio server.
+
+The status outlet emits `volume_pending wifi <id> <percent>`, followed by
+`volume_set wifi <id> <percent>` after readback confirms it, or
+`volume_failed wifi <id> <message>`. Wait for completion before sending another
+operation. Timeouts are not automatically retried; inspect the node before
+repeating a request whose reply was lost. Reopening the Max patch loads the
+updated scripts when the helper is already open.
 `v8` and `node.script` are Max objects and do not belong inside the RNBO DSP graph.
 For an RNBO patch embedded in a nested Max subpatcher, place the helper alongside
 its `rnbo~`, or supply a name found in a containing parent patch.

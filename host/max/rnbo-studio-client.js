@@ -90,7 +90,9 @@ function request(port, endpoint, body, token, binary=false) {
         resolve(binary?bytes:JSON.parse(bytes));
       }catch(error){reject(error);}});
     });
-    req.setTimeout(15000,()=>req.destroy(Error('Local Studio did not reply; start ./host/studio.sh')));
+    req.setTimeout(endpoint==='/api/nodes/volume-one'?30000:15000,()=>req.destroy(Error(endpoint==='/api/nodes/volume-one'
+      ?'Live volume request timed out; it was not retried. Check the node before repeating.'
+      :'Local Studio did not reply; start ./host/studio.sh')));
     req.on('error',reject);req.end(raw);
   });
 }
@@ -168,16 +170,34 @@ async function uploadPackage(artifact,selection,port=8788,call=request,progress=
   }
 }
 
+function volumeSettings(transport, target, value) {
+  if(transport!=='wifi'||typeof target!=='string'||!/^[0-9a-f]{12}$/.test(target))
+    throw Error('Use volume wifi <paired_board_id> <0–100>');
+  if(!Number.isInteger(value)||value<0||value>100)throw Error('Live volume must be a whole percentage from 0 to 100');
+  return {transport,target,value};
+}
+
+async function liveVolume(selection,port=8788,call=request) {
+  const {transport,target,value}=volumeSettings(selection.transport,selection.target,selection.value);
+  const status=await call(port,'/api/status');
+  if(typeof status.csrf!=='string'||!status.csrf)throw Error('Studio did not provide a session token');
+  // One explicit write. A lost reply must never trigger an automatic retry.
+  const response=await call(port,'/api/nodes/volume-one',{id:target,value},status.csrf);
+  if(response?.id!==target||response.confirmed!==true||response.volume!==value)
+    throw Error('Live volume was not confirmed; check the node before repeating. No command was retried.');
+  return {transport,target,value};
+}
+
 function attach(max, dependencies={}) {
   const call=dependencies.request||request;
-  let context=null,port=8788,building=false,uploading=false,lastBuild=null;
+  let context=null,port=8788,building=false,uploading=false,controlling=false,lastBuild=null;
   const send=(...args)=>max.outlet(...args);
   const fail=(id,error)=>send('build_error',id||'',String(error.message||error));
-  max.addHandler('studio_port', value=>{if(context||building||uploading) return fail('',Error('Wait for the current export/build/upload'));if(!Number.isInteger(value)||value<1024||value>65535)return fail('',Error('Invalid Studio port'));if(port!==value)lastBuild=null;port=value;});
+  max.addHandler('studio_port', value=>{if(context||building||uploading||controlling) return fail('',Error('Wait for the current export/build/upload/control'));if(!Number.isInteger(value)||value<1024||value>65535)return fail('',Error('Invalid Studio port'));if(port!==value)lastBuild=null;port=value;});
   max.addHandler('prepare',async text=>{
     let value;
     try {value=JSON.parse(text);}catch(error){fail('',error);return;}
-    if(context||building||uploading){fail(value?.requestId,Error('An export/build/upload is already in progress'));return;}
+    if(context||building||uploading||controlling){fail(value?.requestId,Error('An export/build/upload/control is already in progress'));return;}
     building=true;lastBuild=null;
     try {
       context=await prepare(value);
@@ -211,7 +231,7 @@ function attach(max, dependencies={}) {
     finally{building=false;}
   });
   max.addHandler('upload',async(id,transport,target='',volume)=>{
-    if(context||building||uploading){send('upload_error',id,'Wait for the current export/build/upload');return;}
+    if(context||building||uploading||controlling){send('upload_error',id,'Wait for the current export/build/upload/control');return;}
     uploading=true;
     try {
       const result=await uploadPackage(lastBuild,{transport,target,volume},port,call,
@@ -220,7 +240,16 @@ function attach(max, dependencies={}) {
     }catch(error){send('upload_error',id,String(error.message||error));}
     finally{uploading=false;}
   });
+  max.addHandler('volume',async(id,transport,target,value)=>{
+    if(context||building||uploading||controlling){send('volume_error',id,'Wait for the current export/build/upload/control');return;}
+    controlling=true;
+    try {
+      const result=await liveVolume({transport,target,value},port,call);
+      send('volume_done',id,result.transport,result.target,result.value);
+    }catch(error){send('volume_error',id,String(error.message||error));}
+    finally{controlling=false;}
+  });
   send('node_ready');
 }
-module.exports={settings,exportConfig,prepare,readExport,request,submit,uploadSettings,uploadPackage,attach};
+module.exports={settings,exportConfig,prepare,readExport,request,submit,uploadSettings,uploadPackage,volumeSettings,liveVolume,attach};
 try {attach(require('max-api'));} catch(error) {if(error.code!=='MODULE_NOT_FOUND')throw error;}

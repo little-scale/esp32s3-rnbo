@@ -37,6 +37,12 @@ and scan again.
 
 ## Cost and scope
 
+For live control of one node from Max, send
+`volume wifi <paired_board_id> <0-100>` to `rnbo.studio` or `rnbo.instrument`.
+It needs no build or subnet scan and keeps the selected Studio connection.
+See the [Max helper messages](../host/max/README.md#live-node-volume).
+The existing firmware's signed volume command and readback are reused.
+
 All discovery runs on the computer, only when requested. It reads the existing
 TCP 8789 greeting, then authenticates saved pairings and requests `player-info`.
 It uses up to 16 parallel greeting probes and eight parallel authenticated
@@ -58,6 +64,10 @@ The HTTP interface uses the usual localhost/Origin/CSRF rules:
 - `POST /api/nodes/volume` with `{"scan":"<latest batch identity>","value":10}`:
   apply to that immutable target set. Caller-supplied node addresses or IDs are
   not accepted. A repeated request with a consumed batch identity is rejected.
+- `POST /api/nodes/volume-one` with `{"id":"<paired board ID>","value":25}`:
+  one explicit node, using only its saved pairing/address; no subnet scan or
+  connection switch. Returns `id`, `ip`, `volume` and `confirmed:true` after
+  signed readback. Paused state and patch generation must remain unchanged.
 
 Simulated network tests cover signed framing, current-session reuse, readback,
 unpaired/offline nodes, changed credentials/firmware, duplicate IDs and lost

@@ -64,6 +64,8 @@ function status() {
     else if(label==='uploaded')label='Package loaded and saved on the player.';
     else if(label==='job')label='Build submitted. Open Studio for progress.';
     else if(label==='available')label='Ready to build the live RNBO patch.';
+    else if(label==='volume_set')label='Master volume '+args[3]+'% · '+args[2];
+    else if(label==='volume_pending')label='Setting master volume · '+args[2];
     else label=args.join(' ').slice(0,180);
     // Keep the panel readable even when Max cannot wrap its native patcher.
     outlet(3,label);
@@ -124,6 +126,19 @@ function upload() {
         if(selection.volume!==undefined)command.push(selection.volume);
         outlet.apply(null,command);
     }catch(error){status('error',String(error.message||error));}
+}
+function volume() {
+    var args=Array.prototype.slice.call(arguments);
+    try {
+        if(args.length!==3||args[0]!=='wifi'||!/^[0-9a-f]{12}$/.test(String(args[1])))throw Error('Use volume wifi <paired_board_id> <0–100>');
+        if(!Number.isInteger(args[2])||args[2]<0||args[2]>100)throw Error('Live volume must be a whole percentage from 0 to 100');
+        if(current)throw Error('Wait for the current build/upload/control');
+        if(!nodeReady)throw Error('Node for Max is starting; try again shortly');
+        var id='volume_'+Date.now()+'_'+Math.floor(Math.random()*1000000000);
+        current={id:id,phase:'volume',target:String(args[1]),value:args[2]};
+        status('volume_pending','wifi',current.target,current.value);
+        outlet(0,'volume',id,'wifi',current.target,current.value);
+    }catch(error){status('volume_failed',String(error.message||error));}
 }
 function node_ready() {
     nodeReady=true;
@@ -186,6 +201,15 @@ function upload_done(id,job,transport,target) {
 function upload_error(id,message) {
     if(!current||current.id!==id||current.phase!=='uploading')return;
     current=null;status('upload_failed',String(message));
+}
+function volume_done(id,transport,target,value) {
+    if(!current||current.id!==id||current.phase!=='volume')return;
+    if(transport!=='wifi'||String(target)!==current.target||value!==current.value)return volume_error(id,'Live volume reply did not match the requested node/value');
+    current=null;status('volume_set','wifi',String(target),value);
+}
+function volume_error(id,message) {
+    if(!current||current.id!==id||current.phase!=='volume')return;
+    var target=current.target;current=null;status('volume_failed','wifi',target,String(message));
 }
 function build_error(id,message) { if(current&&current.id===id)fail(message);else status('error',String(message)); }
 function open() { if(lastStudioURL)outlet(2,lastStudioURL);else status('error','Click Build first; the Studio link appears after submission'); }

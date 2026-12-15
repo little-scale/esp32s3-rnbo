@@ -202,7 +202,7 @@
         "box": {
           "id": "note",
           "maxclass": "comment",
-          "text": "build compiles only. upload usb/wifi loads the last successful package. build_upload usb/wifi does both.",
+          "text": "build/upload: package. volume wifi <board ID> <0\u2013100>: live master level.",
           "patching_rect": [
             20,
             370,

@@ -1,0 +1,35 @@
+{
+  "date": "2026-12-16",
+  "kind": "computer_replay",
+  "source_sha256": "5d6da8831ab4f5acbf45355ba66ccd47723095dbadc45e5e327612d9f030bfd0",
+  "production_wrapper": "module-sdk/dynamic/rnbo_s3_dynamic.cpp",
+  "production_allocator": "module-sdk/dynamic/arena.cpp",
+  "clock_override": 0,
+  "audio_blocks_after_prepare": 5,
+  "results": [
+    {
+      "seed": 305419896,
+      "note": 1.15741515,
+      "frequency_hz": 164.813995
+    },
+    {
+      "seed": 12345,
+      "note": 11.8245687,
+      "frequency_hz": 1186.65906
+    },
+    {
+      "seed": 45678,
+      "note": 13.1841278,
+      "frequency_hz": 1582.21204
+    }
+  ],
+  "parameters_unchanged_through_blocks": true,
+  "hardware_tested": false,
+  "seed_correction_implemented": false,
+  "limitations": [
+    "Host libc/libm; target support.cpp and Xtensa code execution not tested",
+    "An explicit zero host clock models module initialization",
+    "No per-object CPU measurement or listening test"
+  ],
+  "followup": "Fresh production module seed; retain deterministic test seeds and explicit object seeds; verify repeated loads and multiple boards"
+}

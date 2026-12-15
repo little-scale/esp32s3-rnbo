@@ -1,0 +1,22 @@
+{
+  "date": "2026-12-16",
+  "command": "volume wifi <paired_board_id> <0-100>",
+  "software_tests": {
+    "studio_python": 221,
+    "max_helper_node": 27,
+    "max_bundle": 2
+  },
+  "tests_passed": true,
+  "integration": [
+    "Actual local HTTP server and Node client",
+    "Signed protocol peer with confirmed volume readback",
+    "Paused state retained",
+    "Busy-operation exclusion",
+    "No build, package, scan, USB fallback or startup-volume change",
+    "Uncertain write is not retried"
+  ],
+  "max_library_installed": true,
+  "studio_restarted_idle": true,
+  "hardware_volume_changed": false,
+  "hardware_test_pending": true
+}

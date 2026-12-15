@@ -9,6 +9,75 @@ import crypto from 'node:crypto';
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url),client=require('./rnbo-studio-client.js');
 const script=await fs.readFile(new URL('./rnbo-studio.js',import.meta.url),'utf8');
+
+test('live volume sends one pinned control request without any build or upload',async()=>{
+  const calls=[],id='2884853ad390';
+  const call=async(port,url,body,token)=>{
+    calls.push({port,url,body,token});
+    if(url==='/api/status')return {csrf:'test-token'};
+    assert.equal(url,'/api/nodes/volume-one');assert.deepEqual(body,{id,value:25});assert.equal(token,'test-token');
+    return {id,volume:25,confirmed:true,ip:'192.168.8.227'};
+  };
+  assert.deepEqual(await client.liveVolume({transport:'wifi',target:id,value:25},8788,call),{transport:'wifi',target:id,value:25});
+  assert.deepEqual(calls.map(c=>c.url),['/api/status','/api/nodes/volume-one']);
+});
+
+test('live volume rejects bad arguments before I/O, mismatched replies, and never retries',async()=>{
+  const id='2884853ad390';
+  for(const selection of [{transport:'usb',target:id,value:25},{transport:'wifi',target:'',value:25},
+    {transport:'wifi',target:id,value:-1},{transport:'wifi',target:id,value:101},
+    {transport:'wifi',target:id,value:.5},{transport:'wifi',target:id,value:'25'}]){
+    await assert.rejects(client.liveVolume(selection,8788,()=>{throw Error('No I/O allowed');}),/volume|Volume/);
+  }
+  for(const reply of [{id,volume:25,confirmed:false},{id:'aabbccddeeff',volume:25,confirmed:true},
+    {id,volume:26,confirmed:true},Error('reply lost')]){
+    let writes=0;
+    const call=async(port,url)=>{if(url==='/api/status')return {csrf:'token'};++writes;if(reply instanceof Error)throw reply;return reply;};
+    await assert.rejects(client.liveVolume({transport:'wifi',target:id,value:25},8788,call));assert.equal(writes,1);
+  }
+});
+
+test('v8 live volume works before a build and emits confirmed target/value statuses',()=>{
+  const {context,sent}=runtime();context.node_ready();
+  context.volume('wifi','2884853ad390',25);
+  const command=sent.find(x=>x[0]===0&&x[1]==='volume');assert.ok(command);
+  assert.deepEqual(command.slice(3),['wifi','2884853ad390',25]);assert.equal(context.current.phase,'volume');
+  assert.equal(sent.some(x=>x[0]==='rnbo'||x[1]==='prepare'||x[1]==='upload'),false);
+  context.volume_done('stale','wifi','2884853ad390',25);assert.ok(context.current);
+  context.volume_done(command[2],'wifi','2884853ad390',25);assert.equal(context.current,null);
+  assert.ok(sent.some(x=>x[0]===1&&x[1]==='volume_set'&&x[3]==='2884853ad390'&&x[4]===25));
+  context.lastBuildReady=true;context.volume('wifi','2884853ad390',0);
+  context.volume_error(context.current.id,'offline');assert.equal(context.current,null);assert.equal(context.lastBuildReady,true);
+  assert.ok(sent.some(x=>x[0]===1&&x[1]==='volume_failed'&&x[3]==='2884853ad390'));
+});
+
+test('Node live volume has no build requirement and excludes overlapping operations',async()=>{
+  const handlers=new Map(),sent=[],id='2884853ad390';let finish;
+  const call=async(port,url,body)=>{
+    assert.equal(port,8788);
+    if(url==='/api/status')return {csrf:'token'};
+    assert.equal(url,'/api/nodes/volume-one');assert.deepEqual(body,{id,value:25});
+    return new Promise(resolve=>{finish=resolve;});
+  };
+  client.attach({addHandler:(n,f)=>handlers.set(n,f),outlet:(...args)=>sent.push(args)},{request:call});
+  const pending=handlers.get('volume')('one','wifi',id,25);await new Promise(r=>setImmediate(r));
+  await handlers.get('volume')('two','wifi',id,30);assert.equal(sent.at(-1)[0],'volume_error');
+  await handlers.get('upload')('upload','usb');assert.equal(sent.at(-1)[0],'upload_error');
+  handlers.get('studio_port')(9999);assert.equal(sent.at(-1)[0],'build_error');
+  finish({id,volume:25,confirmed:true});await pending;
+  assert.deepEqual(sent.at(-1),['volume_done','one','wifi',id,25]);
+});
+
+test('v8 live volume requires a ready helper and exact syntax before emitting a command',()=>{
+  const {context,sent}=runtime();context.volume('wifi','2884853ad390',25);
+  assert.equal(context.current,null);context.node_ready();
+  for(const args of [['wifi',25],['usb','2884853ad390',25],['wifi','bad',25],
+    ['wifi','2884853ad390',-1],['wifi','2884853ad390',101],['wifi','2884853ad390',1.5],
+    ['wifi','2884853ad390','25'],['wifi','2884853ad390',25,'extra']]){
+    context.volume(...args);assert.equal(context.current,null);
+  }
+  assert.equal(sent.some(x=>x[0]===0&&x[1]==='volume'),false);
+});
 function graph() {
   const p={firstobject:null,parentpatcher:null};
   const a={maxclass:'param',boxtext:'param note 39 @min 0 @max 60',rect:[10,20,180,42],varname:'note'};

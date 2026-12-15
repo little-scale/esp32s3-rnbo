@@ -1,5 +1,22 @@
 # Implementation status — native export migration
 
+**16 December 2026 — Max live node volume:** `volume wifi <paired_board_id>
+<0–100>` changes one node's live master level without building or uploading a
+package. Studio reuses an active matching Wi-Fi session or opens an authenticated
+connection to that explicit saved ID, confirms the readback and retains paused
+state. It does not scan, fall back to USB, resume audio or alter startup volume.
+All 221 Python Studio, 27 Max helper and two bundle checks pass, including a
+real local HTTP/Node client test. Physical node qualification remains pending.
+See [network nodes](network-nodes.md) and the [Max guide](../host/max/README.md).
+
+**16 December 2026 — identical startup random notes diagnosed:** The production
+loader supplies the same seed on every load, and the module clock starts at
+zero. A replay of the real SawChords export with the production dynamic wrapper
+reproduced note 1 (164.814 Hz); alternate seeds select higher notes. RNBO's
+`random` also emits floats, so integer selectors need `trunc`. A fresh seed per
+production load is required; no seed correction or hardware flash was made in
+this investigation. See [startup randomness](random-startup.md).
+
 **15 December 2026 — AMOLED RAM and native lores~ correction:** The fixed 64 KiB
 LVGL object pool now lives in PSRAM, retaining its allocator and internal DMA/
 audio stacks. The 44.1 kHz AMOLED was flashed with readback/identity verification;

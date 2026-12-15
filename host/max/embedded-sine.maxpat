@@ -6,7 +6,7 @@
       100,
       80,
       850,
-      670
+      720
     ],
     "boxes": [
       {
@@ -1648,6 +1648,32 @@
             24
           ]
         }
+      },
+      {
+        "box": {
+          "id": "volume-example",
+          "maxclass": "message",
+          "text": "volume wifi 001122aabbcc 25",
+          "patching_rect": [
+            30,
+            610,
+            335,
+            24
+          ]
+        }
+      },
+      {
+        "box": {
+          "id": "volume-help",
+          "maxclass": "comment",
+          "text": "Live master volume: replace the example ID with your paired board ID. No build or upload needed. Range 0\u2013100%.",
+          "patching_rect": [
+            430,
+            610,
+            350,
+            55
+          ]
+        }
       }
     ],
     "lines": [
@@ -1751,6 +1777,18 @@
         "patchline": {
           "source": [
             "amoled-native16",
+            0
+          ],
+          "destination": [
+            "builder",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "volume-example",
             0
           ],
           "destination": [

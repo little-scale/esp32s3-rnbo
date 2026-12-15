@@ -155,6 +155,34 @@ class NetworkNodes:
         return dict(scan=token, subnet=network, nodes=nodes,
                     controllable=sum(node.get('controllable') is True for node in nodes))
 
+    def volume_one(self, identity, value, active=None):
+        """Explicit paired target; no subnet scan, USB fallback or session switch."""
+        if type(identity) is not str or not net.DEVICE_ID.fullmatch(identity):
+            raise ValueError('Choose a paired 12-character board ID')
+        if type(value) is not int or not 0 <= value <= 100:
+            raise ValueError('Volume must be a whole percentage from 0 to 100')
+        record = self.pairings.get(identity)
+        if not record['ip']:
+            raise ValueError('This board has no saved Wi-Fi address. Connect it over USB or find network nodes in Studio first')
+        address = net.validate_ip(record['ip'])
+        client = None
+        try:
+            if active and (active['id'], active['ip']) == (identity, address):
+                read, write = active['info'], active['volume']
+            else:
+                client = self.client(record)
+                read, write = client.info, client.volume
+            info = checked_info(read())
+            if info['maintenance']:
+                raise net.DeviceError('This node is changing patches; try again when ready')
+            confirmed = write(value, info['firmware_elf_sha256'])
+            if type(confirmed) is not int or confirmed != value:
+                raise net.DeviceError('Node volume was not confirmed; no command was retried')
+            return dict(id=identity, ip=address, volume=confirmed, confirmed=True)
+        finally:
+            if client:
+                client.close()
+
     def scan(self, network, active=None):
         self.review = None
         network = subnet(network)

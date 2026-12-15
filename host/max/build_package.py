@@ -36,6 +36,9 @@ the live embedded patch and compile it. Unsaved edits can be included.
 
 upload usb / upload wifi loads this helper's last successful build.
 build_upload usb / build_upload wifi builds and then loads on success.
+volume wifi <paired_board_id> <0-100> changes live master volume without a build,
+upload, pause/resume or startup-volume change. The explicit paired ID is required.
+For example: volume wifi 2884853ad390 25 sets 25 percent, with confirmed readback.
 For XIAO native 16 kHz, send profile xiao-16000-256-v1 before building.
 For AMOLED native 16 kHz, send profile amoled-16000-256-v1 before building.
 These set Max's real fixed export to 16000 Hz / 256 and select the matching board in Studio.

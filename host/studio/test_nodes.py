@@ -98,6 +98,58 @@ class ClientTests(unittest.TestCase):
         bridge.disconnect();self.assertIsNone(bridge.node_identity())
 
 
+class SingleNodeTests(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
+        self.store=n.net.PairingStore(Path(self.temp.name)/'pairings.json');self.store.put(RECORD)
+
+    def test_explicit_target_no_scan_and_active_session_is_reused(self):
+        factory=Mock(side_effect=AssertionError('must reuse active session'))
+        discover=Mock(side_effect=AssertionError('must not scan'))
+        fleet=n.NetworkNodes(self.store,client=factory,discover=discover)
+        active=dict(id=RECORD['id'],ip=RECORD['ip'],info=Mock(return_value=info()),volume=Mock(return_value=0))
+        result=fleet.volume_one(RECORD['id'],0,active)
+        self.assertEqual(result,dict(id=RECORD['id'],ip=RECORD['ip'],volume=0,confirmed=True))
+        active['volume'].assert_called_once_with(0,'a'*64)
+        self.assertNotIn(RECORD['keyhex'],json.dumps(result));factory.assert_not_called();discover.assert_not_called()
+
+    def test_real_signed_commands_target_only_one_node_and_keep_pause(self):
+        peer=Peer();original=n.net.AuthenticatedSocketStream
+        with patch.object(n.net,'AuthenticatedSocketStream',side_effect=lambda record:original(record,
+                socket_factory=lambda *a,**kw:peer,clock=peer.clock.time)):
+            fleet=n.NetworkNodes(self.store)
+            result=fleet.volume_one(RECORD['id'],25)
+        self.assertTrue(result['confirmed']);self.assertEqual(result['volume'],25)
+        self.assertTrue(peer.player.paused);self.assertTrue(peer.closed)
+        self.assertEqual(peer.player.commands.count('player-volume 25'),1)
+        self.assertTrue(all(c=='player-info'or c=='player-volume 25'for c in peer.player.commands))
+
+    def test_lost_reply_is_not_retried_and_client_closes(self):
+        peer=Peer(timeout_command='player-volume 25');original=n.net.AuthenticatedSocketStream
+        with patch.object(n.net,'AuthenticatedSocketStream',side_effect=lambda record:original(record,
+                socket_factory=lambda *a,**kw:peer,clock=peer.clock.time)):
+            with self.assertRaises(n.net.DeviceError)as raised:n.NetworkNodes(self.store).volume_one(RECORD['id'],25)
+        self.assertNotIn(RECORD['keyhex'],str(raised.exception));self.assertTrue(peer.closed)
+        self.assertEqual(peer.player.commands.count('player-volume 25'),1)
+
+    def test_bad_targets_or_values_never_contact_nodes(self):
+        factory=Mock();fleet=n.NetworkNodes(self.store,client=factory)
+        for identity,value in ((None,25),('../bad',25),('0'*12,25),(RECORD['id'],True),
+                (RECORD['id'],-1),(RECORD['id'],101),(RECORD['id'],.5),(RECORD['id'],'25')):
+            with self.subTest(identity=identity,value=value),self.assertRaises((ValueError,n.net.DeviceError)):
+                fleet.volume_one(identity,value)
+        self.store.put(dict(RECORD,ip=''))
+        with self.assertRaises(ValueError):fleet.volume_one(RECORD['id'],25)
+        factory.assert_not_called()
+
+    def test_other_active_session_is_untouched_and_maintenance_is_rejected(self):
+        node=Mock();node.info.return_value=dict(info(),maintenance=True)
+        fleet=n.NetworkNodes(self.store,client=Mock(return_value=node))
+        active=dict(id='001122334466',ip='192.168.1.9',info=Mock(),volume=Mock())
+        with self.assertRaisesRegex(n.net.DeviceError,'changing'):fleet.volume_one(RECORD['id'],25,active)
+        node.volume.assert_not_called();node.close.assert_called_once();active['info'].assert_not_called();active['volume'].assert_not_called()
+
+
 class BatchTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
@@ -185,6 +237,20 @@ class ServerTests(unittest.TestCase):
         self.assertIs(self.studio.active_bridge,self.bridge);self.assertEqual(self.bridge.calls,[])
         self.studio.nodes.volume.assert_called_once_with('review',3,None)
         self.assertFalse(self.studio.worker.locked())
+
+    def test_single_volume_retains_connection_and_blocks_concurrent_operations(self):
+        self.studio.nodes.volume_one.return_value=dict(id=RECORD['id'],volume=25,confirmed=True)
+        response=self.studio.control_node_volume(dict(id=RECORD['id'],value=25))
+        self.assertTrue(response['confirmed']);self.assertIs(self.studio.active_bridge,self.bridge)
+        self.assertEqual(self.bridge.calls,[]);self.studio.nodes.volume_one.assert_called_once_with(RECORD['id'],25,None)
+        self.studio.worker.acquire()
+        try:
+            with self.assertRaisesRegex(ValueError,'Wait'):self.studio.control_node_volume(dict(id=RECORD['id'],value=25))
+        finally:self.studio.worker.release()
+        with self.assertRaises(ValueError):self.studio.control_node_volume(dict(id=RECORD['id'],value=25,ip='192.168.1.8'))
+        self.studio.nodes.volume_one.side_effect=ValueError('offline')
+        with self.assertRaises(ValueError):self.studio.control_node_volume(dict(id=RECORD['id'],value=25))
+        self.assertFalse(self.studio.worker.locked());self.assertEqual(self.bridge.calls,[])
 
     def test_busy_unknown_fields_and_exceptions_release_operation(self):
         self.studio.worker.acquire()

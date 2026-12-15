@@ -298,6 +298,25 @@ class HTTPTests(unittest.TestCase):
                 action.assert_called_once_with(data,**({'scan':True} if path.endswith('/scan') else {}))
                 action.reset_mock()
 
+    def test_live_node_volume_route_requires_csrf_and_exact_explicit_target(self):
+        studio=self.server.studio;data={'id':'001122334455','value':25}
+        response=dict(id=data['id'],volume=25,confirmed=True)
+        with patch.object(studio,'control_node_volume',return_value=response)as action:
+            code,_,_=self.request('/api/nodes/volume-one',data,headers={'Content-Type':'application/json'})
+            self.assertEqual(code,400);action.assert_not_called()
+            code,raw,_=self.request('/api/nodes/volume-one',data,headers={'Content-Type':'application/json','X-Studio-Token':studio.token})
+            self.assertEqual(code,200);self.assertEqual(json.loads(raw),response);action.assert_called_once_with(data)
+
+    def test_node_for_max_live_volume_calls_real_http_without_builds_or_usb(self):
+        if not shutil.which('node'):self.skipTest('Node required')
+        studio=self.server.studio;identity='001122334455'
+        script='''const c=require(process.argv[1]);c.liveVolume({transport:'wifi',target:'001122334455',value:25},Number(process.argv[2])).then(v=>console.log(JSON.stringify(v))).catch(e=>{console.error(e.message);process.exitCode=1;});'''
+        with patch.object(studio.nodes,'volume_one',return_value=dict(id=identity,volume=25,confirmed=True))as action:
+            result=subprocess.run(['node','-e',script,str(s.ROOT/'host/max/rnbo-studio-client.js'),str(self.server.server_port)],capture_output=True,text=True,timeout=15)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(json.loads(result.stdout),dict(transport='wifi',target=identity,value=25))
+        action.assert_called_once_with(identity,25,None)
+
     def test_local_unpair_route_requires_csrf_and_never_uses_board_forget(self):
         studio=self.server.studio;data={'id':'001122334455'}
         with patch.object(studio,'unpair_wifi',return_value={'removed_id':data['id']}) as remove, patch.object(studio,'forget_wifi') as forget:
