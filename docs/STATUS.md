@@ -1,5 +1,16 @@
 # Implementation status — native export migration
 
+**16 December 2026 — fresh production random seeds:** The shared player loader
+now supplies `esp_random()` once per new module, replacing the fixed seed that
+made identical patches choose identical startup notes across boards. No work is
+added to the audio callback; deterministic host runners and generated object
+seeds remain unchanged. XIAO and AMOLED 44.1/16 kHz firmware builds pass and
+are available in Studio's current-firmware selector. Refresh the browser page;
+no server restart is needed. Install over USB using **Update player** to preserve
+stored patches/Wi-Fi. Actual loader tests cover fresh per-create reads and full
+32-bit seed forwarding. Physical multi-board/reload checks remain pending.
+See [startup randomness](random-startup.md).
+
 **16 December 2026 — Max live node volume:** `volume wifi <paired_board_id>
 <0–100>` changes one node's live master level without building or uploading a
 package. Studio reuses an active matching Wi-Fi session or opens an authenticated
@@ -9,13 +20,12 @@ All 221 Python Studio, 27 Max helper and two bundle checks pass, including a
 real local HTTP/Node client test. Physical node qualification remains pending.
 See [network nodes](network-nodes.md) and the [Max guide](../host/max/README.md).
 
-**16 December 2026 — identical startup random notes diagnosed:** The production
-loader supplies the same seed on every load, and the module clock starts at
+**16 December 2026 — identical startup random notes diagnosed:** The previous
+loader supplied the same seed on every load, and the module clock started at
 zero. A replay of the real SawChords export with the production dynamic wrapper
 reproduced note 1 (164.814 Hz); alternate seeds select higher notes. RNBO's
-`random` also emits floats, so integer selectors need `trunc`. A fresh seed per
-production load is required; no seed correction or hardware flash was made in
-this investigation. See [startup randomness](random-startup.md).
+`random` also emits floats, so integer selectors need `trunc`. The correction
+above followed this computer replay. See [startup randomness](random-startup.md).
 
 **15 December 2026 — AMOLED RAM and native lores~ correction:** The fixed 64 KiB
 LVGL object pool now lives in PSRAM, retaining its allocator and internal DMA/

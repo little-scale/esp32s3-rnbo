@@ -8,6 +8,7 @@
 #include "private/elf_validate.h"
 #include "esp_heap_caps.h"
 #include "esp_memory_utils.h"
+#include "esp_random.h"
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -249,8 +250,11 @@ esp_err_t player_image_load(player_image *a, const uint8_t *payload, size_t byte
           !memcmp(&first_module, &a->module, sizeof first_module) && !memcmp(&first_info, &a->info, sizeof first_info),
           ESP_ERR_NOT_SUPPORTED, "module bind or immutable descriptor failed");
     a->callbacks_admitted = true;
+    /* Fresh instances must not replay the same startup notes on every node.
+     * Read the hardware generator once, outside the audio callback. Explicit
+     * RNBO object seeds and deterministic host/test runners remain unchanged. */
     rnbo_s3_create_options options = {.struct_bytes = sizeof options, .arena_bytes = arena_bytes,
-                                     .warmup_blocks = 4, .seed = 0x12345678};
+                                     .warmup_blocks = 4, .seed = esp_random()};
     void *context = NULL;
     int created = a->module.create(&options, &context);
     bool context_valid = range((uintptr_t)a->state, a->state_bytes, (uintptr_t)context, a->info.context_bytes);

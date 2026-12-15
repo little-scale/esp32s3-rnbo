@@ -15,6 +15,12 @@ AMOLED player also includes patch-area touchscreen parameter bindings. Selection
 prepares a checked bundle and displays its build date and firmware identity;
 press the separate **Update player firmware** or **Erase & install player** button to flash it.
 
+**16 December 2026:** current player builds seed each newly loaded patch from
+the hardware random generator, correcting identical startup random choices
+across nodes. Refresh the Studio page and reselect the matching current firmware
+before installing; a server restart is unnecessary. This correction requires a
+USB player update, not a patch rebuild. See [startup randomness](random-startup.md).
+
 “Current” means the normal `player-v1` build matching the sources in this local
 checkout, rather than a downloaded GitHub release. **Refresh** rechecks the
 four board/rate builds. Missing, changed or stale builds appear as **build

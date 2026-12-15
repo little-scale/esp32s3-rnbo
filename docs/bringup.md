@@ -108,9 +108,12 @@ final partial 256-frame vector is clipped to the requested frame count.
 Start with unity volume, then verify 50%, zero and Panic silence. Record driver
 errors, nonfinite/clipped samples, allocation counters and worst observed busy
 time. Compare host and target only with the same source, parameters, seed and
-warm-up: current firmware uses **four** warm-up blocks and seed `0x12345678`.
-The host renderer defaults to one warm-up block and a different seed; use
-`--warmup 4 --seed 0x12345678` before making an exact waveform comparison.
+warm-up. The historical qualification builds used **four** warm-up blocks and
+seed `0x12345678`; their host reproduction requires `--warmup 4 --seed
+0x12345678`. Current package players instead obtain a fresh seed for each module
+load. Matching a host command's seed alone therefore cannot reproduce a live
+random patch's waveform; use controlled object seeds and deterministic inputs
+for a new parity check. See [startup randomness](random-startup.md).
 
 The render counter includes event handling, DSP and final PCM work, excluding
 blocking I²S pacing and post-write capture copying. The diagnostics builds record

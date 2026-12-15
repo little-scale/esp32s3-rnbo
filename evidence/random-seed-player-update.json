@@ -1,0 +1,94 @@
+{
+  "date": "2026-12-16",
+  "change": "Fresh esp_random() seed once per production module create",
+  "hardware_flashed": false,
+  "hardware_qualification": "pending: repeated loads, multiple nodes and explicit object seeds",
+  "audio_callback_changed": false,
+  "deterministic_host_runners_changed": false,
+  "actual_loader_test": "PASS: admission/lifecycle plus full-width fresh seed forwarding, including zero",
+  "studio_regressions": {
+    "tests": 221,
+    "passed": true
+  },
+  "firmware": [
+    {
+      "id": "xiao",
+      "board": "xiao",
+      "name": "XIAO ESP32-S3 \u00b7 44.1 kHz / 256",
+      "available": true,
+      "sha256": "d8b8c389bce805d8ca723f334b9ab40d745aa67adaf5e70612cbe3641e05ab6d",
+      "firmware_elf_sha256": "23323dac2be8c433876e136cd2b21f02c9724f95d4566eddb738100c2b78d895",
+      "sample_rate": 44100,
+      "block_frames": 256,
+      "built_at": "2026-12-15T18:41:49.455535+00:00",
+      "features": [
+        "USB",
+        "Wi-Fi",
+        "OSC params",
+        "Web controls"
+      ],
+      "zip_bytes": 657251
+    },
+    {
+      "id": "amoled",
+      "board": "amoled",
+      "name": "Waveshare AMOLED 1.8 V2 \u00b7 44.1 kHz / 256",
+      "available": true,
+      "sha256": "b789c61234861494258aee4e243b5c172cab72829545abd16d7e6c6a93b65411",
+      "firmware_elf_sha256": "9bec421fe94057195f5cc695200de25a4b34a92df951dc864e7d5a9f378ff390",
+      "sample_rate": 44100,
+      "block_frames": 256,
+      "built_at": "2026-12-15T18:42:01.821100+00:00",
+      "features": [
+        "USB",
+        "Wi-Fi",
+        "Patch-area touch",
+        "OSC params",
+        "Web controls"
+      ],
+      "zip_bytes": 882450
+    },
+    {
+      "id": "xiao-16000",
+      "board": "xiao",
+      "name": "XIAO ESP32-S3 \u00b7 16 kHz / 256",
+      "available": true,
+      "sha256": "0992aac1270dff77adf0fa71ecc6a0a901f256f4e7f434a2df399c12e28c7fed",
+      "firmware_elf_sha256": "4566c21dc91e9ec3e3f41468f5f53b8b2d56a5eb6391e33ad7ae433bc29e6fc8",
+      "sample_rate": 16000,
+      "block_frames": 256,
+      "built_at": "2026-12-15T18:42:11.559427+00:00",
+      "features": [
+        "USB",
+        "Wi-Fi",
+        "OSC params",
+        "Web controls"
+      ],
+      "zip_bytes": 657437
+    },
+    {
+      "id": "amoled-16000",
+      "board": "amoled",
+      "name": "Waveshare AMOLED 1.8 V2 \u00b7 16 kHz / 256",
+      "available": true,
+      "sha256": "d3a5299313e7dfcb9012b0428ece395717d4b35533fdb2e2e0ad814e516a0c42",
+      "firmware_elf_sha256": "1d9066d5ff92eff4eeeefd576d0db5f81a0eab3b5b4bae5d14ef8580c210a5c4",
+      "sample_rate": 16000,
+      "block_frames": 256,
+      "built_at": "2026-12-15T18:42:23.643902+00:00",
+      "features": [
+        "USB",
+        "Wi-Fi",
+        "Patch-area touch",
+        "OSC params",
+        "Web controls"
+      ],
+      "zip_bytes": 881886
+    }
+  ],
+  "player_regressions": {
+    "tests": 2,
+    "passed": true
+  },
+  "live_studio_catalog_all_four_available": true
+}

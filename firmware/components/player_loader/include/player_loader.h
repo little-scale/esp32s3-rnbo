@@ -41,7 +41,8 @@ typedef struct {
  * during this call, may be unaligned, and must not mutate during the call.
  * No payload pointer is retained. This player admits Main only: 0 inputs and
  * 2 outputs. Effects belong inside that authored Main graph.
- * Normal success performs DESCRIBE/BIND/create/prepare, warmup=4, fixed seed,
+ * Normal success performs DESCRIBE/BIND/create/prepare, warmup=4, a fresh seed
+ * from esp_random() for each create (no random reads in audio processing),
  * validates parameter schema/readbacks and clean initial resource statistics.
  * Host memory/loader/returned callback failures are recoverable. An unchecked
  * allocation failure inside trusted native code can still trap; the arena must

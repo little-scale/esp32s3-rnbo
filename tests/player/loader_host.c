@@ -27,11 +27,16 @@ static void (*init_functions[1])(void), (*fini_functions[1])(void);
 static unsigned char payload[512] __attribute__((aligned(16)));
 static char actions[128];
 static unsigned action_count;
+static uint32_t random_value = 0xa5b6c7d8;
+static unsigned random_calls;
+
+uint32_t esp_random(void) { ++random_calls; return random_value; }
 
 static void action(char c) {assert(action_count+1<sizeof actions); actions[action_count++]=c; actions[action_count]=0;}
 static void reset(int selected)
 {
     mode=selected; requests=creates=prepares=destroys=deinits=allocations=frees=active=0;
+    random_calls=0;
     bound=NULL; observer=NULL; action_count=0; actions[0]=0;
     memset(payload,0,sizeof payload);
     elf32_hdr_t *h=(void *)payload; h->shoff=64; h->shnum=2;
@@ -64,7 +69,8 @@ int esp_elf_validate(const uint8_t *p,size_t bytes)
 }
 static int create(const rnbo_s3_create_options *options,void **context)
 {
-    assert(options->arena_bytes>=4096 && options->warmup_blocks==4 && options->seed==0x12345678);
+    assert(options->arena_bytes>=4096 && options->warmup_blocks==4);
+    assert(random_calls==1 && options->seed==random_value);
     ++creates;action('C');*context=bound;active=1;
     if(mode==CREATE_BAD_POINTER) {*context=NULL;active=0;return RNBO_S3_FAULT;}
     return mode==CREATE_FAIL?RNBO_S3_FAULT:RNBO_S3_OK;
@@ -175,12 +181,21 @@ int main(void)
     reset(GOOD);
     assert(player_image_load(&a,payload,sizeof payload,RNBO_S3_MAIN,4096,error,sizeof error)==ESP_OK);
     assert(a.context && a.loaded && a.parameter_count==1 && a.text_bytes && a.executable_base);
-    assert(requests==3 && creates==1 && prepares==1);
+    assert(requests==3 && creates==1 && prepares==1 && random_calls==1);
     assert(player_image_load(&a,payload,sizeof payload,RNBO_S3_MAIN,4096,error,sizeof error)==ESP_ERR_INVALID_STATE);
     assert(a.loaded && !destroys);
     player_image_unload(&a);assert(!a.loaded && !a.context && !a.state && destroys==1);
     assert(strstr(actions,"DFS") && allocations==frees);
     player_image_unload(&a);assert(destroys==1);
+    /* Forward the entire 32-bit hardware value, including zero, exactly once
+     * per new instance. Reloads must not reuse a cached seed. */
+    const uint32_t seeds[]={0,1,0x12345678,0xffffffff};
+    for(unsigned i=0;i<sizeof seeds/sizeof seeds[0];++i){
+        reset(GOOD);random_value=seeds[i];
+        assert(player_image_load(&a,payload,sizeof payload,RNBO_S3_MAIN,4096,error,sizeof error)==ESP_OK);
+        assert(random_calls==1);
+        player_image_unload(&a);assert(random_calls==1 && allocations==frees);
+    }
     for(int selected=BAD_ELF;selected<=BAD_ARENA;++selected) {
         reset(selected);a=(player_image){0};
         assert(player_image_load(&a,payload,sizeof payload,RNBO_S3_MAIN,4096,error,sizeof error)!=ESP_OK);
