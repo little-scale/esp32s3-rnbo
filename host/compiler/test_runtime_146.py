@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: MIT
+"""Local licensed runtime checks; runtime source is never redistributed."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import tempfile
+import unittest
+
+from prepare import ExportError, prepare
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class Runtime146Tests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.common = Path(os.environ.get('RNBO_S3_RUNTIME_146',
+            '/Applications/Max.app/Contents/Resources/C74/packages/RNBO/source/rnbo/common'))
+        cls.fixture = ROOT / 'build/exports/sine'
+        if not (cls.common/'RNBO_Version.h').is_file() or not (cls.fixture/'rnbo_source.h').is_file():
+            raise unittest.SkipTest('Local licensed RNBO 1.4.6 runtime and sine fixture required')
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(); self.addCleanup(temporary.cleanup)
+        self.base = Path(temporary.name); self.raw = self.base/'raw'; self.output = self.base/'prepared'
+        shutil.copytree(self.fixture,self.raw)
+        for name in ('generator.json','source.rnbopat'):
+            (self.raw/name).unlink(missing_ok=True)
+        shutil.rmtree(self.raw/'common'); shutil.copytree(self.common,self.raw/'common')
+
+    def admit(self):
+        return prepare(self.raw,self.output,'rnbos3patch','main')
+
+    def test_native_prepare_records_actual_version_and_preserves_upstream_math_changes(self):
+        original = (self.raw/'common/RNBO_Math.h').read_bytes()
+        result = self.admit()
+        self.assertEqual(result['rnbo_version'],'1.4.6')
+        self.assertEqual((self.output/'originals/common/RNBO_Math.h').read_bytes(),original)
+        self.assertEqual((self.output/'common/RNBO_Version.h').read_bytes(),
+                         (self.raw/'common/RNBO_Version.h').read_bytes())
+        provenance = json.loads((self.output/'provenance.json').read_bytes())
+        self.assertEqual(provenance['runtime_policy_sha256'],
+                         hashlib.sha256((ROOT/'host/rnbo_runtime.py').read_bytes()).hexdigest())
+        record = next(r for r in provenance['adaptations'] if r['name']=='rnbo-1.4.4-defined-imul-v1')
+        self.assertEqual(record['runtime_guards_sha256']['common/RNBO_Math.h'],hashlib.sha256(original).hexdigest())
+        modified = (self.output/'common/RNBO_Math.h').read_bytes()
+        # Independently check every original byte outside the audited imul span.
+        self.assertEqual(len(record['edits']),1)
+        span = record['edits'][0]; a,b = span['input_span_bytes']; x,y = span['prepared_span_bytes']
+        self.assertEqual(original[:a],modified[:x]); self.assertEqual(original[b:],modified[y:])
+        self.assertIn(b'0x7ff00000',modified); self.assertIn(b'0x7f800000',modified)
+
+    def test_unknown_runtime_mutation_rejected_even_when_version_matches(self):
+        path = self.raw/'common/RNBO_Math.h'; path.write_bytes(path.read_bytes()+b'\n// changed\n')
+        with self.assertRaisesRegex(ExportError,'runtime'): self.admit()
+        self.assertFalse(self.output.exists())
+
+    def test_old_math_cannot_be_relabelled_as_146(self):
+        shutil.copyfile(self.fixture/'common/RNBO_Math.h',self.raw/'common/RNBO_Math.h')
+        with self.assertRaisesRegex(ExportError,'runtime'): self.admit()
+        self.assertFalse(self.output.exists())

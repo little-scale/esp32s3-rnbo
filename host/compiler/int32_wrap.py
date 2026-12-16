@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Defined int32 wrap adapter for exact RNBO 1.4.4 runtime forms.
+"""Defined int32 wrap adapter for reviewed RNBO 1.4.4/1.4.6 runtime forms.
 
 Not enabled by this module: the caller must explicitly integrate the adapter.
 Only rnbo_imul and the reviewed pink affine recurrence are changed. Other
@@ -16,6 +16,12 @@ RUNTIME_SHA256 = {
     "common/RNBO_AudioSignal.h": "2e410fc0485d40e31fbc084ca8bd2c0f7511bd6983d34e3c6a5451c3a1642dc0",
     "common/RNBO_Version.h": "73c10caaec39c540f867cf5376b0f3e53e464d3561be57d890841159ac36c8cf",
 }
+# 1.4.6 changes only the math exceptional-value checks and version header.
+# Keep those upstream changes intact; the imul/pink kernels are unchanged.
+RUNTIME_146_SHA256 = dict(RUNTIME_SHA256, **{
+    "common/RNBO_Math.h": "0357092b90dc302d11c16aa9713d4cdf545aac83882789f01089e1c7dc2e357a",
+    "common/RNBO_Version.h": "ea250985093c1601c3473f0bb511d3bfb94f63907032cab870bb8477d70c0b12",
+})
 IMUL_SHA256 = "c529727b0da0708504f7f57a95cc794b19ee1c88189a448f89fec3aa69d6a657"
 PINK_SHA256 = "c7536cf8d1fcae858a589092b65f3704f04a5447837f6a66083f0b0b455db6af"
 
@@ -88,9 +94,12 @@ def define_int32_wrap(files: dict[str, bytes], *, code_mask) -> tuple[dict[str, 
     seed policy; this adapter changes integer semantics, not random seeding.
     """
     _require(isinstance(files,dict) and callable(code_mask), "expected file map and code mask")
-    for name,expected in RUNTIME_SHA256.items():
+    runtime = (RUNTIME_146_SHA256 if isinstance(files.get("common/RNBO_Version.h"),bytes) and
+               _hash(files["common/RNBO_Version.h"]) ==
+               RUNTIME_146_SHA256["common/RNBO_Version.h"] else RUNTIME_SHA256)
+    for name,expected in runtime.items():
         _require(isinstance(files.get(name),bytes) and _hash(files[name])==expected,
-                 "unknown/already adapted RNBO1.4.4 runtime " + name)
+                 "unknown/already adapted reviewed RNBO runtime " + name)
     _require(isinstance(files.get("rnbo_source.h"),bytes), "missing generated source")
     math_source = files["common/RNBO_Math.h"].decode("utf-8");math_mask = code_mask(math_source)
     start,end = _method(math_mask,"rnbo_imul",inline=True)
@@ -135,7 +144,7 @@ def define_int32_wrap(files: dict[str, bytes], *, code_mask) -> tuple[dict[str, 
                     "input_sha256":_hash(files["common/RNBO_Math.h"]),"prepared_sha256":_hash(math_bytes),
                     "transformer_sha256":transformer_sha,"kernel_sha256":fingerprint,"edits":math_edits,
                     "inverse_byte_identity":True,"unchanged_outside_spans":True,
-                    "runtime_guards_sha256":dict(RUNTIME_SHA256),
+                    "runtime_guards_sha256":dict(runtime),
                     "purpose":"Defined modulo2^32 product, then signed mapping without an out-of-range signed cast",
                     "scope":"Only reviewed rnbo_imul and pink paths; no claim that all other generated signed arithmetic is defined"})
     if pink_edits:

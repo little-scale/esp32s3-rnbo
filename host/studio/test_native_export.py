@@ -59,7 +59,7 @@ class NativeExportTests(unittest.TestCase):
         with patch.object(n,'MAX_BYTES',50),self.assertRaises(ValueError):n.unpack(data)
         for changed in ({'second/description.json':b'{}'}, {'sample.wav':b'asset'},
                         {'dependencies.json':b'[{"asset":"sample.wav"}]'},
-                        {'common/RNBO_Version.h':b'const char * version = "1.4.6";'},
+                        {'common/RNBO_Version.h':b'const char * version = "1.4.7";'},
                         {'second.h':fixture()['instrument.h']}):
             with self.subTest(changed=changed),self.assertRaises(ValueError):
                 n.normalise(dict(fixture(),**changed))
@@ -80,3 +80,14 @@ class NativeExportTests(unittest.TestCase):
         result,_=n.normalise(n.unpack(payload(files)))
         self.assertEqual(result['common/RNBO_ListU.cpp'],files['common/RNBO_ListU.cpp'])
         self.assertNotIn('__MACOSX/._instrument.h',result)
+
+    def test_reviewed_versions_preserve_the_actual_version_and_reject_others(self):
+        from host.rnbo_runtime import checked_version
+        for version in ('1.4.4','1.4.6'):
+            header=('const char * version = "'+version+'";').encode()
+            result,_=n.normalise(dict(fixture(),**{'common/RNBO_Version.h':header}))
+            self.assertEqual(result['common/RNBO_Version.h'],header)
+            self.assertEqual(checked_version(header),version)
+        for header in (b'',b'const char * version = "1.4.7";',
+                       b'const char * version = "1.4.4"; const char * version = "1.4.6";'):
+            with self.subTest(header=header),self.assertRaises(ValueError):checked_version(header)

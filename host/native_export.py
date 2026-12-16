@@ -13,10 +13,13 @@ import json
 from pathlib import Path, PurePosixPath
 import re
 import stat
+import sys
 import zipfile
 import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from host.rnbo_runtime import checked_version
 MAX_BYTES = 32 * 1024 * 1024
 MAX_FILE = 16 * 1024 * 1024
 MAX_FILES = 1024
@@ -121,8 +124,7 @@ def normalise(files):
         raise ValueError('External export dependencies are not supported by this player')
     if 'common/RNBO_Version.h' not in files:
         raise ValueError('Missing common/ runtime headers; enable Copy Library in Max')
-    if not re.search(rb'const char \* version = "1\.4\.4";', files['common/RNBO_Version.h']):
-        raise ValueError('This adapter currently qualifies RNBO runtime 1.4.4 only')
+    checked_version(files['common/RNBO_Version.h'])
     files['rnbo_source.h'] = files.pop(header)
     if 'RNBO-runtime-LICENSE' not in files and 'LICENSE' not in files:
         files['RNBO-runtime-LICENSE'] = (ROOT / 'LICENSES/RNBO-runtime-LICENSE').read_bytes()

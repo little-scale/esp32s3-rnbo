@@ -1,5 +1,17 @@
 # Implementation status — native export migration
 
+**16 December 2026 — RNBO 1.4.6 / Max 9.2.2 compatibility:** Studio accepts
+native exports from reviewed runtimes 1.4.4 and 1.4.6 and records their actual
+version. Reviewed math/version hashes retain the 1.4.6 exceptional-value fixes;
+list, nested-clock, integer-wrap, lores~ and ordinary Float32 delay adapters still
+apply. The user's previously rejected 1.4.6 SawChords export passed native
+startup, Xtensa module compilation and `.rnbopkg` creation through the running
+Studio server. All 222 Studio and the targeted compiler/bundle regressions pass.
+Studio was restarted; retry the normal Max build command. No board firmware
+update is required for this compatibility change, and no board was uploaded.
+Physical 1.4.6 performance/listening remains pending. See
+[native exports](native-export.md) and [evidence](../evidence/rnbo-runtime-146.json).
+
 **16 December 2026 — fresh production random seeds:** The shared player loader
 now supplies `esp_random()` once per new module, replacing the fixed seed that
 made identical patches choose identical startup notes across boards. No work is

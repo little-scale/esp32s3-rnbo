@@ -1,0 +1,98 @@
+{
+  "date": "2026-12-16",
+  "max_version": "9.2.2",
+  "supported_runtime_versions": [
+    "1.4.4",
+    "1.4.6"
+  ],
+  "header_review": {
+    "changed": [
+      "RNBO_Math.h",
+      "RNBO_Version.h"
+    ],
+    "unchanged_count": 34,
+    "changes": "Version header plus Float32 exceptional-value mask and Float64 exceptional/denormal exponent masks; upstream changes preserved"
+  },
+  "runtime_guards": {
+    "common/RNBO_AudioSignal.h": "2e410fc0485d40e31fbc084ca8bd2c0f7511bd6983d34e3c6a5451c3a1642dc0",
+    "common/RNBO_Math.h": "0357092b90dc302d11c16aa9713d4cdf545aac83882789f01089e1c7dc2e357a",
+    "common/RNBO_Types.h": "b3a1a4566588a04c843138c2823b7e0645999a8cae2a7f8582f594fd1328fe1b",
+    "common/RNBO_Version.h": "ea250985093c1601c3473f0bb511d3bfb94f63907032cab870bb8477d70c0b12"
+  },
+  "actual_export_replayed": true,
+  "actual_runtime_manifest": "1.4.6",
+  "sample_rate": 44100,
+  "block_frames": 256,
+  "startup_screen": {
+    "evidence_kind": "host_render",
+    "sample_rate": 44100,
+    "block_frames": 256,
+    "blocks": 4,
+    "warmup_blocks": 4,
+    "seed": 305419896,
+    "peak": 0.000647563313,
+    "rms": 0.000291317995,
+    "mean_process_us": 30.7085,
+    "max_process_us": 39.292,
+    "platform_allocations": 2,
+    "late_platform_allocations": 0,
+    "arena_used": 32784,
+    "errors": 0,
+    "invalid_samples": 0,
+    "allocation_coverage": "RNBO platform hooks only",
+    "target_performance_qualified": false
+  },
+  "delay_storage": {
+    "buffer_data_bytes_saved": 32768,
+    "converted": [
+      {
+        "after_data_bytes": 16384,
+        "after_type": "Float32Buffer<float>",
+        "before_data_bytes": 32768,
+        "before_type": "Float64Buffer<double>",
+        "frames": 4096,
+        "name": "delaytilde_01_del",
+        "requested_samples": 3000
+      },
+      {
+        "after_data_bytes": 16384,
+        "after_type": "Float32Buffer<float>",
+        "before_data_bytes": 32768,
+        "before_type": "Float64Buffer<double>",
+        "frames": 4096,
+        "name": "delaytilde_02_del",
+        "requested_samples": 4000
+      }
+    ],
+    "hardware_qualified": false,
+    "policy": "auto",
+    "retained_float64": [],
+    "scope": "reviewed internal ordinary delay~ rings",
+    "target_cpu_gain_measured": false
+  },
+  "lores_corrected_objects": [
+    {
+      "comparison_type": "RNBO number",
+      "constant": "0.9",
+      "object": "lores_01",
+      "operation": "cast only the compared constant to its cache storage type"
+    }
+  ],
+  "studio_job": "950334b44a0942ce809a61142f1d8512",
+  "package_bytes": 106467,
+  "package_sha256": "f2ac21dfa9d6800b6c62aa073fae35bd72c086ee04f5da3648edd101a816da29",
+  "checks": {
+    "studio": 222,
+    "legacy_preparation": 20,
+    "runtime_146": 3,
+    "integer_wrap": 19,
+    "ordinary_delays": 7,
+    "lores_cache": 5,
+    "max_bundle": 2
+  },
+  "hardware_uploaded": false,
+  "hardware_qualified": false,
+  "numerical_parity_claimed": false,
+  "physical_followup": "Load on a matching board/rate, inspect CPU/deadline counters and listen; upstream exceptional-value differences retained, not measured as a speed-up",
+  "firmware_update_required": false
+}

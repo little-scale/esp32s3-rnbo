@@ -16,7 +16,7 @@ Use the RNBO export sidebar, choose the **C++ Source Code** target and configure
 | Fixed Vector Size | 256 |
 | Main audio channels | 0 inputs, 2 outputs |
 | Exported class | Any ordinary C++ identifier; Studio detects it |
-| Runtime | RNBO 1.4.4 for the currently qualified adapter |
+| Runtime | RNBO 1.4.4 or 1.4.6; include that export's matching runtime |
 | External assets/services | Not supported by this player yet |
 
 Set voices/polyphony, Gen algorithms, maximum delays and initial parameter values
@@ -30,6 +30,22 @@ Header names other than `rnbo_source.h` are accepted and normalised without
 changing header bytes. Runtime source `.cpp` files copied by Max are accepted;
 Minimal compilation uses the header-only runtime units. Preserve generated
 licence notices. The pinned runtime MIT notice is supplied if the export lacks it.
+
+RNBO 1.4.6 is supported after the Max 9.2.2 update. Its copied runtime headers
+were compared with 1.4.4: the version header and three exceptional-value math
+checks changed; other header contents matched. The adapter retains these
+upstream changes and records the actual runtime version in the manifest. The
+integer-wrap correction checks the exact reviewed header hashes for each
+version; changing a version label or mixing runtime headers does not qualify
+an export. Existing correction names containing `1.4.4` identify the original
+algorithm review and do not relabel the supplied runtime. See the
+[compatibility record](../evidence/rnbo-runtime-146.json) and
+[upstream release notes](https://cycling74.com/releases/rnbo/1.4.6).
+
+This compatibility update runs on the computer. Restart Studio after updating
+its source and retry `build` or `build_upload` in Max. Board firmware and saved
+packages do not need updating for this change. Physical performance/listening
+with 1.4.6 remains a separate check.
 
 Native Max exports receive the reviewed constant-bound list-constructor fix.
 This makes the copy loops use their fixed initializer count, retaining checked

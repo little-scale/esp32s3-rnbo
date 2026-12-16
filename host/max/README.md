@@ -180,7 +180,12 @@ scripts and restart Studio after updating its source. See the
 [Voice PE guide](../../docs/voice-pe.md) for the required XMOS pair and protected
 first install. `profile esp32s3-44100-256-v1` returns to XIAO/AMOLED export rate.
 
-Tested with **Max 9.1.4 / RNBO 1.4.4**, using `v8` and the bundled Node for Max.
+Supported native runtimes: **RNBO 1.4.4 and 1.4.6**. Earlier Max integration
+checks used **Max 9.1.4 / RNBO 1.4.4**; the **Max 9.2.2 / RNBO 1.4.6** export
+path now passes Studio compilation/package checks. Use `v8` and the bundled
+Node for Max. Runtime compatibility updates apply to Studio on the computer;
+they do not require new player firmware. Retry `build` after restarting an
+updated Studio server. See [native exports](../../docs/native-export.md).
 The helper needs no npm installation and uses no RNBO internal generator APIs.
 It targets Minimal C++, Copy Library, the selected fixed rate / 256 frames and the existing
 Float32 wrapper. Polyphony is **linked to the `rnbo~` object's `@polyphony`**;

@@ -21,6 +21,7 @@ import tempfile
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from host.profiles import LEGACY, PROFILES, checked as checked_profile
+from host.rnbo_runtime import checked_version
 
 SUPPORTED_VERSION = "1.4.4"
 MAX_SOURCE_BYTES = 16 * 1024 * 1024
@@ -536,10 +537,10 @@ def prepare(export_dir: Path, output_dir: Path, class_name: str, role: str,
     required = ("RNBO_Common.h", "RNBO_Platform.h", "RNBO_Version.h", "RNBO_List.h", "RNBO_MinimalEngine.h")
     if any(f"common/{name}" not in files for name in required):
         raise ExportError("The common/ runtime header tree is incomplete")
-    version_text = files["common/RNBO_Version.h"].decode()
-    version = re.search(r'const char \* version = "([^\"]+)";', version_text)
-    if not version or version[1] != SUPPORTED_VERSION:
-        raise ExportError(f"This adapter accepts only runtime {SUPPORTED_VERSION}")
+    try:
+        runtime_version = checked_version(files["common/RNBO_Version.h"])
+    except ValueError as exc:
+        raise ExportError(str(exc)) from exc
     for candidate in ("RNBO-runtime-LICENSE", "LICENSE"):
         if (export_dir / candidate).is_file():
             files["RNBO-runtime-LICENSE"] = read_regular(export_dir / candidate, 128 * 1024)
@@ -559,7 +560,7 @@ def prepare(export_dir: Path, output_dir: Path, class_name: str, role: str,
                 raise ExportError("Guarded optimisations reject unknown files or symbolic links in the export")
     if "generator.json" in files:
         generated = read_json(files["generator.json"], "generator.json")
-        if generated.get("rnbo_version") != SUPPORTED_VERSION or generated.get("generated_sha256") != digest(files["rnbo_source.h"]):
+        if generated.get("rnbo_version") != runtime_version or generated.get("generated_sha256") != digest(files["rnbo_source.h"]):
             raise ExportError("Generator identity does not match the source/runtime")
         if "source.rnbopat" in files and generated.get("source_sha256") != digest(files["source.rnbopat"]):
             raise ExportError("Editable patch source does not match generator identity")
@@ -753,7 +754,7 @@ def prepare(export_dir: Path, output_dir: Path, class_name: str, role: str,
     schema = [{key: p.get(key) for key in ("paramId", "index", "name", "displayName", "unit", "minimum", "maximum", "initialValue", "exponent", "steps")}
               for p in params]
     manifest = {"format": "rnbo-esp32s3-prepared-export", "format_version": 1,
-                "rnbo_version": SUPPORTED_VERSION, "class_name": class_name,
+                "rnbo_version": runtime_version, "class_name": class_name,
                 "sample_rate": rate, "block_frames": 256, "role": role,
                 "audio_inputs": description["numInputChannels"], "audio_outputs": 2,
                 "midi_output_ports": description["numMidiOutputPorts"], "midi_output_policy": midi_output_policy,
@@ -883,7 +884,7 @@ def prepare(export_dir: Path, output_dir: Path, class_name: str, role: str,
     # Run after creating it, without adding config macros or changing clocks.
     if exact_audio_delay44100:
         from exact_delay44100 import transform as exact_delay_transform
-        options = {"rnbo_version": SUPPORTED_VERSION, "apply_fixes": apply_fixes, "role": role,
+        options = {"rnbo_version": runtime_version, "apply_fixes": apply_fixes, "role": role,
                    "sample_rate": manifest["sample_rate"], "block_frames": manifest["block_frames"],
                    "audio_inputs": manifest["audio_inputs"], "audio_outputs": manifest["audio_outputs"],
                    "numerical_profile": numerical_profile, "filter_delay_max_ms": filter_delay_max_ms,
@@ -907,7 +908,7 @@ def prepare(export_dir: Path, output_dir: Path, class_name: str, role: str,
             "floating_environment_equivalence_claimed": False, "nan_payload_equivalence_claimed": False}
     if hoist_filter_durations:
         from hoist_filter_durations import transform as hoist_filter_transform
-        options = {"rnbo_version": SUPPORTED_VERSION, "apply_fixes": apply_fixes, "role": role,
+        options = {"rnbo_version": runtime_version, "apply_fixes": apply_fixes, "role": role,
                    "sample_rate": manifest["sample_rate"], "block_frames": manifest["block_frames"],
                    "audio_inputs": manifest["audio_inputs"], "audio_outputs": manifest["audio_outputs"],
                    "numerical_profile": numerical_profile, "filter_delay_max_ms": filter_delay_max_ms,
@@ -930,7 +931,7 @@ def prepare(export_dir: Path, output_dir: Path, class_name: str, role: str,
             "floating_environment_equivalence_claimed": False, "nan_payload_equivalence_claimed": False}
     if hoist_train_reciprocal:
         from hoist_train_reciprocal import transform as hoist_train_transform
-        options = {"rnbo_version": SUPPORTED_VERSION, "apply_fixes": apply_fixes, "role": role,
+        options = {"rnbo_version": runtime_version, "apply_fixes": apply_fixes, "role": role,
                    "sample_rate": manifest["sample_rate"], "block_frames": manifest["block_frames"],
                    "audio_inputs": manifest["audio_inputs"], "audio_outputs": manifest["audio_outputs"],
                    "numerical_profile": numerical_profile, "filter_delay_max_ms": filter_delay_max_ms,
@@ -955,7 +956,7 @@ def prepare(export_dir: Path, output_dir: Path, class_name: str, role: str,
             "floating_environment_equivalence_claimed": False, "nan_payload_equivalence_claimed": False}
     if bounded_line_ramps:
         from bounded_line_ramps import transform as bounded_line_transform
-        options = {"rnbo_version": SUPPORTED_VERSION, "apply_fixes": apply_fixes, "role": role,
+        options = {"rnbo_version": runtime_version, "apply_fixes": apply_fixes, "role": role,
                    "sample_rate": manifest["sample_rate"], "block_frames": manifest["block_frames"],
                    "audio_inputs": manifest["audio_inputs"], "audio_outputs": manifest["audio_outputs"],
                    "numerical_profile": numerical_profile, "filter_delay_max_ms": filter_delay_max_ms,
@@ -983,7 +984,7 @@ def prepare(export_dir: Path, output_dir: Path, class_name: str, role: str,
             "target_cpu_gain_claimed": False}
     if stable_onepole:
         from stable_onepole import CONTEXTS, GENEXPR_FILE_MAPS, INTEGER_UI_FILE_MAPS, transform as stable_onepole_transform
-        options = {"rnbo_version": SUPPORTED_VERSION, "apply_fixes": apply_fixes, "role": role,
+        options = {"rnbo_version": runtime_version, "apply_fixes": apply_fixes, "role": role,
                    "sample_rate": manifest["sample_rate"], "block_frames": manifest["block_frames"],
                    "audio_inputs": manifest["audio_inputs"], "audio_outputs": manifest["audio_outputs"],
                    "numerical_profile": numerical_profile, "filter_delay_max_ms": filter_delay_max_ms,
@@ -1046,6 +1047,8 @@ def prepare(export_dir: Path, output_dir: Path, class_name: str, role: str,
                   "adaptations": changes, "manifest_sha256": digest(canonical(manifest)),
                   "claims": {"host_prepared": True, "xtensa_compiled": False,
                              "hardware_qualified": False, "dynamic_loader_qualified": False}}
+    if "generator.json" not in files:
+        provenance["runtime_policy_sha256"] = digest((Path(__file__).parents[1] / "rnbo_runtime.py").read_bytes())
     output_dir.parent.mkdir(parents=True, exist_ok=True)
     temporary = Path(tempfile.mkdtemp(prefix=".prepare-", dir=output_dir.parent))
     try:
