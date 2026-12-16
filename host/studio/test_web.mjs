@@ -92,7 +92,7 @@ function mockDocument() {
   return {document, get: id => ids.get(id)};
 }
 
-async function openStudio({parameters = [], environment = {}, paired = [], linkedJob = '',
+async function openStudio({parameters = [], environment = {}, paired = [], linkedJob = '', runtimeWarnings = [],
     installWifi = {configured:false,ssid:'',open_network:false},
     devices = [{port:'test-port',label:'Mock USB',serial_number:'mock-board-01'}]} = {}) {
   const dom = mockDocument(), calls = [], timers = new Map(), intervals = new Map();
@@ -173,7 +173,7 @@ async function openStudio({parameters = [], environment = {}, paired = [], linke
       data = backend.importError ? {error:backend.importError} : {job:{id:'import1',state:'ready',result,log:'Package validated; no rebuild'}};
     }
     else if (path === '/api/build') data = {job: {id: 'build1', state: 'building', stage: 'Compiling', log: 'working'}};
-    else if (path.startsWith('/api/job?')) data = {job: {id: linkedJob || 'build1', state: 'ready', stage: 'Ready', log: 'done', result: backend.result}};
+    else if (path.startsWith('/api/job?')) data = {job: {id: linkedJob || 'build1', state: 'ready', stage: 'Ready', log: 'done', result: backend.result, warnings:runtimeWarnings}};
     else if (path === '/api/install-player') data = {job: {id:'install1',state:'done',stage:'Installed',result:{kind:'player',board:'xiao'}}};
     else if (path === '/api/firmware/import') data = backend.firmwareError ? {error:backend.firmwareError}
       : {firmware:{id:'f'.repeat(32),name:body.name,board:'xiao',application_bytes:123456,firmware_elf_sha256:'a'.repeat(64),usb_midi_host:false,first_install_available:backend.firmwareFull}};
@@ -835,6 +835,15 @@ test('a Max build link opens a ready package without resubmitting or requiring s
   assert.equal(app.get('compile').disabled,true);
   assert.equal(app.get('source-title').textContent,'Build from Max');
   assert.equal(app.get('build-output').open,false);
+});
+
+test('runtime warnings stay visible while a completed package remains loadable',async()=>{
+  const warning='RNBO runtime 1.3.9 is below the recommended minimum 1.4.4; attempting build';
+  const app=await openStudio({linkedJob:'a'.repeat(32),runtimeWarnings:[warning]});
+  assert.equal(app.get('runtime-warning').hidden,false);
+  assert.equal(app.get('runtime-warning').textContent,'Warning: '+warning);
+  assert.equal(app.get('download').disabled,false);
+  assert.equal(app.get('upload').disabled,false);
 });
 
 test('a malformed linked build identity is rejected before making a job request',async()=>{

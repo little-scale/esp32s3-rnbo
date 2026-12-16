@@ -85,11 +85,12 @@ def _edits(data: bytes, edits: list[tuple[int, int, str]]) -> tuple[bytes, list[
     return updated,records
 
 
-def define_int32_wrap(files: dict[str, bytes], *, code_mask) -> tuple[dict[str, bytes], list[dict]]:
+def define_int32_wrap(files: dict[str, bytes], *, code_mask, strict_runtime=True) -> tuple[dict[str, bytes], list[dict]]:
     """Return a copied file map and per-file audit records; never mutate input.
 
-    Runtime headers are exact pinned originals, so unknown or already adapted
-    runtimes fail closed. Pink prefixes may vary, but every complete generator
+    Historical research callers require exact pinned headers. Native exports
+    can use structural admission of the actual imul/pink kernels; unrelated
+    header or version changes do not block them. Every complete generator
     body must match the reviewed form. Pink still uses its original systemticks
     seed policy; this adapter changes integer semantics, not random seeding.
     """
@@ -97,9 +98,13 @@ def define_int32_wrap(files: dict[str, bytes], *, code_mask) -> tuple[dict[str, 
     runtime = (RUNTIME_146_SHA256 if isinstance(files.get("common/RNBO_Version.h"),bytes) and
                _hash(files["common/RNBO_Version.h"]) ==
                RUNTIME_146_SHA256["common/RNBO_Version.h"] else RUNTIME_SHA256)
+    actual = {}
     for name,expected in runtime.items():
-        _require(isinstance(files.get(name),bytes) and _hash(files[name])==expected,
-                 "unknown/already adapted reviewed RNBO runtime " + name)
+        _require(isinstance(files.get(name),bytes), "missing runtime header " + name)
+        actual[name] = _hash(files[name])
+        if strict_runtime:
+            _require(actual[name]==expected,"unknown/already adapted reviewed RNBO runtime " + name)
+    reviewed = actual == runtime
     _require(isinstance(files.get("rnbo_source.h"),bytes), "missing generated source")
     math_source = files["common/RNBO_Math.h"].decode("utf-8");math_mask = code_mask(math_source)
     start,end = _method(math_mask,"rnbo_imul",inline=True)
@@ -144,9 +149,12 @@ def define_int32_wrap(files: dict[str, bytes], *, code_mask) -> tuple[dict[str, 
                     "input_sha256":_hash(files["common/RNBO_Math.h"]),"prepared_sha256":_hash(math_bytes),
                     "transformer_sha256":transformer_sha,"kernel_sha256":fingerprint,"edits":math_edits,
                     "inverse_byte_identity":True,"unchanged_outside_spans":True,
-                    "runtime_guards_sha256":dict(runtime),
+                    "runtime_guards_sha256":actual,
                     "purpose":"Defined modulo2^32 product, then signed mapping without an out-of-range signed cast",
                     "scope":"Only reviewed rnbo_imul and pink paths; no claim that all other generated signed arithmetic is defined"})
+    if not strict_runtime:
+        records[0]['runtime_headers_reviewed'] = reviewed
+        records[0]['runtime_guard_mode'] = 'reviewed imul/pink kernels plus compile-time type assertions'
     if pink_edits:
         pink_bytes,pink_spans = _edits(files["rnbo_source.h"],pink_edits);updated["rnbo_source.h"] = pink_bytes
         records.append({"name":"rnbo-1.4.4-defined-pink-affine-v1","file":"rnbo_source.h",

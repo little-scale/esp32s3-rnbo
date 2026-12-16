@@ -184,6 +184,7 @@ function submitted(id,job,url) {
     lastStudioURL=String(url);status('job',String(job),lastStudioURL);
 }
 function build_progress(id,message) { if(current&&current.id===id)status('progress',String(message)); }
+function build_warning(id,message) { if(current&&current.id===id)status('warning',String(message)); }
 function build_ready(id,job,url,file) {
     if(!current||current.id!==id)return;
     var selection=current.upload;

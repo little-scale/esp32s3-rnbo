@@ -35,6 +35,7 @@
       <div class="initial-volume"><label for="initial-volume">Startup volume</label><input id="initial-volume" type="range" min="0" max="100" value="50" step="1"><output id="initial-volume-value" for="initial-volume">50%</output></div>
 
       <div class="compile-bar"><button id="compile" class="primary" type="button" disabled>Compile export</button><span id="compile-status" role="status">Connecting to local tools…</span></div>
+      <p id="runtime-warning" class="hint" role="status" hidden></p>
       <section id="build-result" class="result" aria-labelledby="result-title" hidden>
         <div class="result-heading"><span class="success-dot" aria-hidden="true"></span><h3 id="result-title">Package ready</h3></div>
         <div id="result-facts" class="facts"></div>

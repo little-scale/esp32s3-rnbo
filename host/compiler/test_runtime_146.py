@@ -52,12 +52,29 @@ class Runtime146Tests(unittest.TestCase):
         self.assertEqual(original[:a],modified[:x]); self.assertEqual(original[b:],modified[y:])
         self.assertIn(b'0x7ff00000',modified); self.assertIn(b'0x7f800000',modified)
 
-    def test_unknown_runtime_mutation_rejected_even_when_version_matches(self):
+    def test_unrelated_runtime_change_warns_and_keeps_required_kernel_checks(self):
         path = self.raw/'common/RNBO_Math.h'; path.write_bytes(path.read_bytes()+b'\n// changed\n')
-        with self.assertRaisesRegex(ExportError,'runtime'): self.admit()
+        result=self.admit()
+        self.assertTrue(result['runtime_warnings'])
+        self.assertEqual(result['rnbo_version'],'1.4.6')
+
+    def test_compatible_math_difference_warns_without_relabelling_manifest(self):
+        shutil.copyfile(self.fixture/'common/RNBO_Math.h',self.raw/'common/RNBO_Math.h')
+        result=self.admit()
+        self.assertEqual(result['rnbo_version'],'1.4.6');self.assertTrue(result['runtime_warnings'])
+
+    def test_changed_required_imul_kernel_still_stops_preparation(self):
+        path=self.raw/'common/RNBO_Math.h';before=path.read_bytes()
+        self.assertIn(b'return x * y;',before)
+        path.write_bytes(before.replace(b'return x * y;',b'return x * y + 1;'))
+        with self.assertRaisesRegex(ExportError,'imul body'):self.admit()
         self.assertFalse(self.output.exists())
 
-    def test_old_math_cannot_be_relabelled_as_146(self):
-        shutil.copyfile(self.fixture/'common/RNBO_Math.h',self.raw/'common/RNBO_Math.h')
-        with self.assertRaisesRegex(ExportError,'runtime'): self.admit()
-        self.assertFalse(self.output.exists())
+    def test_older_and_future_version_labels_do_not_block_compatible_sources(self):
+        # Simulated metadata, not qualification of an unavailable runtime.
+        path=self.raw/'common/RNBO_Version.h';original=path.read_bytes()
+        for version in ('1.3.9','1.4.7'):
+            path.write_bytes(original.replace(b'1.4.6',version.encode()))
+            self.output=self.base/version
+            result=self.admit();self.assertEqual(result['rnbo_version'],version)
+            self.assertTrue(result['runtime_warnings'])

@@ -51,6 +51,16 @@ test('v8 live volume works before a build and emits confirmed target/value statu
   assert.ok(sent.some(x=>x[0]===1&&x[1]==='volume_failed'&&x[3]==='2884853ad390'));
 });
 
+test('v8 runtime warnings are visible without cancelling the active build',()=>{
+  const {context:c,sent}=runtime();c.node_ready();c.build();
+  const id=c.current.id;
+  c.build_warning('stale','Ignore this');
+  assert.equal(sent.some(x=>x[1]==='warning'),false);
+  c.build_warning(id,'Runtime is below the recommended minimum; attempting build');
+  assert.equal(c.current.id,id);
+  assert.ok(sent.some(x=>x[0]===1&&x[1]==='warning'&&x[2].includes('attempting build')));
+});
+
 test('Node live volume has no build requirement and excludes overlapping operations',async()=>{
   const handlers=new Map(),sent=[],id='2884853ad390';let finish;
   const call=async(port,url,body)=>{
@@ -410,7 +420,7 @@ test('Node build-to-upload retains the verified package, rejects overlap, and cl
   const result={kind:'package',package_sha256:sha},id='d'.repeat(32);let uploaded=false;
   const call=async(port,url,body)=>{
     if(url==='/api/status')return {csrf:'token'};
-    if(url==='/api/build')return {job:{id,state:'ready',result}};
+    if(url==='/api/build')return {job:{id,state:'ready',result,warnings:['Test advisory runtime warning']}};
     if(url.startsWith('/api/artifact'))return raw;
     if(url.startsWith('/api/job'))return {job:{id,state:uploaded?'done':'ready',result}};
     if(url==='/api/devices')return {devices:[{port:'/dev/cu.test'}]};
@@ -424,6 +434,7 @@ test('Node build-to-upload retains the verified package, rejects overlap, and cl
     await fs.mkdir(path.join(cfg.output_path,'common'),{recursive:true});
     for(const f of ['rnbo_source.h','description.json','common/RNBO_Version.h'])await fs.writeFile(path.join(cfg.output_path,f),'native');
     await handlers.get('export_success')('native');assert.equal(sent.at(-1)[0],'build_ready');
+    assert.ok(sent.some(x=>x[0]==='build_warning'&&x[1]==='native'&&x[2]==='Test advisory runtime warning'));
     const uploading=handlers.get('upload')('operation','usb');
     await handlers.get('upload')('overlap','usb');assert.equal(sent.at(-1)[0],'upload_error');
     releaseUpload();await uploading;assert.equal(sent.at(-1)[0],'upload_done');

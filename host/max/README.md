@@ -180,7 +180,10 @@ scripts and restart Studio after updating its source. See the
 [Voice PE guide](../../docs/voice-pe.md) for the required XMOS pair and protected
 first install. `profile esp32s3-44100-256-v1` returns to XIAO/AMOLED export rate.
 
-Supported native runtimes: **RNBO 1.4.4 and 1.4.6**. Earlier Max integration
+Recommended minimum: **RNBO 1.4.4**; reviewed native runtimes are **1.4.4 and 1.4.6**.
+Other versions warn and attempt the build; actual source/compiler/ABI
+incompatibilities still stop it. Warnings appear on the helper's status outlet
+without cancelling a successful build or upload. Earlier Max integration
 checks used **Max 9.1.4 / RNBO 1.4.4**; the **Max 9.2.2 / RNBO 1.4.6** export
 path now passes Studio compilation/package checks. Use `v8` and the bundled
 Node for Max. Runtime compatibility updates apply to Studio on the computer;

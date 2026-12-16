@@ -59,7 +59,7 @@ class NativeExportTests(unittest.TestCase):
         with patch.object(n,'MAX_BYTES',50),self.assertRaises(ValueError):n.unpack(data)
         for changed in ({'second/description.json':b'{}'}, {'sample.wav':b'asset'},
                         {'dependencies.json':b'[{"asset":"sample.wav"}]'},
-                        {'common/RNBO_Version.h':b'const char * version = "1.4.7";'},
+                        {'common/RNBO_Version.h':b'const char * version = "invalid";'},
                         {'second.h':fixture()['instrument.h']}):
             with self.subTest(changed=changed),self.assertRaises(ValueError):
                 n.normalise(dict(fixture(),**changed))
@@ -81,13 +81,19 @@ class NativeExportTests(unittest.TestCase):
         self.assertEqual(result['common/RNBO_ListU.cpp'],files['common/RNBO_ListU.cpp'])
         self.assertNotIn('__MACOSX/._instrument.h',result)
 
-    def test_reviewed_versions_preserve_the_actual_version_and_reject_others(self):
-        from host.rnbo_runtime import checked_version
-        for version in ('1.4.4','1.4.6'):
+    def test_versions_are_advisory_but_missing_or_malformed_identity_is_fatal(self):
+        from host.rnbo_runtime import checked_version,version_warnings
+        from host.studio.server import build_settings
+        for version in ('1.4.4','1.4.6','1.4.7','1.3.9','2.0.0-beta.1'):
             header=('const char * version = "'+version+'";').encode()
             result,_=n.normalise(dict(fixture(),**{'common/RNBO_Version.h':header}))
             self.assertEqual(result['common/RNBO_Version.h'],header)
             self.assertEqual(checked_version(header),version)
-        for header in (b'',b'const char * version = "1.4.7";',
+            value=build_settings(payload(dict(fixture(),**{'common/RNBO_Version.h':header})))
+            self.assertEqual(value['warnings'],version_warnings(version))
+            self.assertEqual(bool(value['warnings']),version not in ('1.4.4','1.4.6'))
+        self.assertIn('below the recommended minimum 1.4.4',version_warnings('1.3.9')[0])
+        self.assertIn('not been reviewed',version_warnings('1.4.7')[0])
+        for header in (b'',b'const char * version = "invalid";',
                        b'const char * version = "1.4.4"; const char * version = "1.4.6";'):
             with self.subTest(header=header),self.assertRaises(ValueError):checked_version(header)

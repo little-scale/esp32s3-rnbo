@@ -211,9 +211,12 @@ function attach(max, dependencies={}) {
     try {
       const started=await submit(current,port,call);
       send('submitted',id,started.job.id,started.url);
-      let job=started.job,previous='';
+      let job=started.job,previous='';const warnings=new Set();
       const end=Date.now()+25*60*1000;
       while(true){
+        for(const warning of Array.isArray(job.warnings)?job.warnings:[]){
+          if(typeof warning==='string'&&!warnings.has(warning)){warnings.add(warning);send('build_warning',id,warning);}
+        }
         if(job.stage!==previous){send('build_progress',id,String(job.stage||job.state));previous=job.stage;}
         if(job.state==='ready')break;
         if(job.state==='failed'||job.error)throw Error(job.error||'Studio compilation failed');

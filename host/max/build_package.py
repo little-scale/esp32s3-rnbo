@@ -24,7 +24,9 @@ On macOS that is ~/Documents/Max 9/Packages. Restart Max after installation.
 Launch the package's embedded-sine.maxpat, or Alt/Option-click rnbo.studio for help.
 
 Requires Max with RNBO and Node for Max, plus the separate local RNBO Studio
-server and its compiler dependencies. Supports RNBO 1.4.4 and 1.4.6 on macOS;
+server and its compiler dependencies. Recommended minimum RNBO 1.4.4; reviewed
+runtimes are 1.4.4 and 1.4.6. Other versions warn and attempt compilation;
+actual source/compiler/ABI incompatibilities can still stop the build.
 the Max 9.2.2 / RNBO 1.4.6 export path is checked through Studio compilation.
 Start Studio from the project checkout with ./host/studio.sh before building.
 

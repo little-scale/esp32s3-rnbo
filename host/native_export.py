@@ -19,7 +19,7 @@ import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from host.rnbo_runtime import checked_version
+from host.rnbo_runtime import checked_version, version_warnings
 MAX_BYTES = 32 * 1024 * 1024
 MAX_FILE = 16 * 1024 * 1024
 MAX_FILES = 1024
@@ -164,6 +164,8 @@ def main():
                 raise ValueError('ZIP exceeds its size limit')
             payload = {'zip_base64': base64.b64encode(args.export.read_bytes()).decode()}
         files, class_name = normalise(unpack(payload))
+        for warning in version_warnings(checked_version(files['common/RNBO_Version.h'])):
+            print('Warning: '+warning,file=sys.stderr)
         write(files, args.out)
     except (ValueError, OSError) as error:
         parser.exit(1, str(error) + '\n')

@@ -1,5 +1,16 @@
 # Implementation status — native export migration
 
+**16 December 2026 — advisory RNBO runtime baseline:** The recommended minimum
+is 1.4.4. Below-minimum and unreviewed versions warn and attempt compilation;
+the version number alone no longer rejects a native export. Native integer
+wrapping uses required kernel/type checks rather than a complete runtime hash
+gate. Required source incompatibilities, compiler errors and ABI failures remain
+specific build errors. Warnings are recorded in manifests/jobs/logs and shown in
+Studio and Max; successful packages remain loadable. Historical research keeps
+its exact fingerprints. Studio and installed Max helper scripts were updated;
+refresh Studio and reopen existing helper instances for Max warning messages.
+No firmware update is required. See [policy evidence](../evidence/rnbo-advisory-version-policy.json).
+
 **16 December 2026 — RNBO 1.4.6 / Max 9.2.2 compatibility:** Studio accepts
 native exports from reviewed runtimes 1.4.4 and 1.4.6 and records their actual
 version. Reviewed math/version hashes retain the 1.4.6 exceptional-value fixes;

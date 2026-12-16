@@ -691,6 +691,9 @@
   async function handleJob(job) {
     if (!job || !job.id || !job.state) throw new Error('The server did not return a valid job.');
     state.job = job;
+    const warnings = Array.isArray(job.warnings) ? job.warnings.filter(w => typeof w === 'string') : [];
+    $('runtime-warning').hidden = !warnings.length;
+    $('runtime-warning').textContent = warnings.length ? 'Warning: ' + warnings.join(' ') : '';
     const label = String(job.stage || job.state).replace(/[_-]/g, ' ');
     $('compile-status').textContent = state.operation === 'upload' ? 'Compiled package · load in progress' : label.charAt(0).toUpperCase() + label.slice(1);
     if (state.operation === 'upload') $('upload-status').textContent = `Uploading · ${label}`;

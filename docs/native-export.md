@@ -16,7 +16,7 @@ Use the RNBO export sidebar, choose the **C++ Source Code** target and configure
 | Fixed Vector Size | 256 |
 | Main audio channels | 0 inputs, 2 outputs |
 | Exported class | Any ordinary C++ identifier; Studio detects it |
-| Runtime | RNBO 1.4.4 or 1.4.6; include that export's matching runtime |
+| Runtime | Recommended minimum RNBO 1.4.4; include the export's matching runtime |
 | External assets/services | Not supported by this player yet |
 
 Set voices/polyphony, Gen algorithms, maximum delays and initial parameter values
@@ -35,12 +35,22 @@ RNBO 1.4.6 is supported after the Max 9.2.2 update. Its copied runtime headers
 were compared with 1.4.4: the version header and three exceptional-value math
 checks changed; other header contents matched. The adapter retains these
 upstream changes and records the actual runtime version in the manifest. The
-integer-wrap correction checks the exact reviewed header hashes for each
-version; changing a version label or mixing runtime headers does not qualify
-an export. Existing correction names containing `1.4.4` identify the original
+integer-wrap correction checks the actual required kernels and compile-time
+types for native exports. Header/version differences produce advisories; they
+do not prove an actual incompatibility. Existing correction names containing `1.4.4` identify the original
 algorithm review and do not relabel the supplied runtime. See the
 [compatibility record](../evidence/rnbo-runtime-146.json) and
 [upstream release notes](https://cycling74.com/releases/rnbo/1.4.6).
+
+Version checks are **advisory**. Versions below the recommended minimum 1.4.4,
+and versions outside the reviewed 1.4.4/1.4.6 set, warn and proceed. Studio shows
+the warning beside the build, keeps it in the job/output and prepared manifest,
+and sends a `warning` status through the Max helper. Compatible exports can
+still compile and upload. Unknown versions are not automatically qualified.
+Missing/malformed runtime identity, required source/type incompatibilities,
+compiler errors and module ABI failures can still stop the build with their
+specific cause. Historical importer research retains its exact fingerprints.
+See the [advisory policy record](../evidence/rnbo-advisory-version-policy.json).
 
 This compatibility update runs on the computer. Restart Studio after updating
 its source and retry `build` or `build_upload` in Max. Board firmware and saved

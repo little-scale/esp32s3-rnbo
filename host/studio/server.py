@@ -94,6 +94,8 @@ def build_settings(data):
     if 'patch' in data:
         raise ValueError(native_export.GUIDANCE)
     files, class_name = native_export.normalise(native_export.unpack(data))
+    from host.rnbo_runtime import checked_version, version_warnings
+    warnings = version_warnings(checked_version(files['common/RNBO_Version.h']))
     patch = data.get('visual_patch')
     if patch is None and 'source.rnbopat' in files:
         patch = json.loads(files['source.rnbopat'])
@@ -121,7 +123,8 @@ def build_settings(data):
     if type(arena) is not int or arena not in (1048576, 2097152, 4194304):
         raise ValueError('Arena must be 1, 2 or 4 MiB')
     return dict(name=name, title=title, visual_patch=patch, export_files=files, class_name=class_name,
-                board=board, profile=profile['id'], sample_rate=profile['sample_rate'],role=role, initial_volume=volume, arena_bytes=arena)
+                board=board, profile=profile['id'], sample_rate=profile['sample_rate'],role=role, initial_volume=volume, arena_bytes=arena,
+                warnings=warnings)
 
 
 def backup_requested(data):
@@ -536,6 +539,7 @@ class Studio:
                 raise ValueError('A build or upload is already running')
             identity = uuid.uuid4().hex
             self.jobs[identity] = dict(id=identity, state='queued', stage='Queued', log='', error=None, result=None,
+                                       warnings=settings['warnings'],
                                        _settings=settings, _build=None)
             self.job_thread = threading.Thread(target=self.build, args=(identity, settings), daemon=True)
             self.job_thread.start()
@@ -546,6 +550,8 @@ class Studio:
         try:
             directory.mkdir(parents=True, exist_ok=False)
             native_export.write(settings['export_files'], directory / 'export')
+            for warning in settings['warnings']:
+                self.log(identity,'Warning: '+warning+'\n')
             (directory / 'settings.json').write_bytes(encoded({k:v for k,v in settings.items() if k not in ('export_files', 'visual_patch')}))
             self.update(identity, state='building', stage='Preparing Max Minimal Export')
             command = [sys.executable, ROOT / 'host/compiler/prepare.py', '--export', directory / 'export',
@@ -553,6 +559,7 @@ class Studio:
                        '--numerical-profile', 'float32-strict', '--delay-storage', 'auto','--profile',settings['profile']]
             self.execute(identity, command)
             manifest = json.loads((directory / 'prepared/manifest.json').read_text())
+            self.update(identity,warnings=manifest.get('runtime_warnings',[]))
             delay_storage = manifest.get('delay_storage')
             if delay_storage:
                 self.log(identity, f"Delay storage: {len(delay_storage.get('converted', []))} ordinary ring(s) use Float32; "
@@ -589,6 +596,7 @@ class Studio:
             parameters = [dict(index=p['index'], name=p.get('name', p['paramId']), min=p['minimum'], max=p['maximum'],
                                initial=p.get('initialValue', p['minimum'])) for p in description.get('parameters', [])]
             result.update(kind='package', title=settings['title'], board=settings['board'], parameters=parameters, sample_rate=settings['sample_rate'],profile=settings['profile'],
+                          warnings=manifest.get('runtime_warnings',[]),
                           block_frames=256, package_bytes=result['bytes'], package_sha256=result['sha256'],
                           physical_inputs=result.get('metadata', {}).get('physical_inputs'),
                           touchscreen_inputs=result.get('metadata', {}).get('touchscreen_inputs'),

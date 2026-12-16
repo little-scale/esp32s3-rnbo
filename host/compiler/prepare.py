@@ -21,7 +21,7 @@ import tempfile
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from host.profiles import LEGACY, PROFILES, checked as checked_profile
-from host.rnbo_runtime import checked_version
+from host.rnbo_runtime import checked_version, version_warnings
 
 SUPPORTED_VERSION = "1.4.4"
 MAX_SOURCE_BYTES = 16 * 1024 * 1024
@@ -541,6 +541,7 @@ def prepare(export_dir: Path, output_dir: Path, class_name: str, role: str,
         runtime_version = checked_version(files["common/RNBO_Version.h"])
     except ValueError as exc:
         raise ExportError(str(exc)) from exc
+    runtime_warnings = version_warnings(runtime_version)
     for candidate in ("RNBO-runtime-LICENSE", "LICENSE"):
         if (export_dir / candidate).is_file():
             files["RNBO-runtime-LICENSE"] = read_regular(export_dir / candidate, 128 * 1024)
@@ -630,10 +631,13 @@ def prepare(export_dir: Path, output_dir: Path, class_name: str, role: str,
     if apply_fixes:
         from int32_wrap import define_int32_wrap
         try:
-            files, integer_changes = define_int32_wrap(files, code_mask=cpp_code_mask)
+            files, integer_changes = define_int32_wrap(files, code_mask=cpp_code_mask,
+                                                      strict_runtime="generator.json" in files)
         except ValueError as exc:
             raise ExportError(str(exc)) from exc
         changes.extend(integer_changes)
+        if not runtime_warnings and integer_changes[0].get('runtime_headers_reviewed') is False:
+            runtime_warnings.append('Runtime headers differ from the reviewed sets; integer wrapping uses structural kernel/type checks.')
         delay_source, delay_change = gen_delay_bool_clamp(files["rnbo_source.h"], files.get("common/RNBO_Types.h", b""))
         if delay_change is not None:
             files["rnbo_source.h"] = delay_source
@@ -766,6 +770,8 @@ def prepare(export_dir: Path, output_dir: Path, class_name: str, role: str,
                 "editable_source_sha256": digest(files["source.rnbopat"]) if "source.rnbopat" in files else None,
                 "adaptations": [change["name"] for change in changes]}
     # Archived importer qualification fixtures pin the complete manifest shape.
+    if runtime_warnings:
+        manifest['runtime_warnings'] = runtime_warnings
     # Preserve that record; supported native exports carry explicit profiles.
     if 'generator.json' not in files or profile != LEGACY:
         manifest['profile'] = profile
@@ -1127,6 +1133,8 @@ def main() -> None:
                            float32_onepole_clamp=args.float32_onepole_clamp,stable_onepole=args.stable_onepole,gen_abs_intrinsic=args.gen_abs_intrinsic)
     except (ExportError, OSError, UnicodeError) as exc:
         parser.exit(1, f"Export rejected: {exc}\n")
+    for warning in manifest.get('runtime_warnings',[]):
+        print('Warning: '+warning,file=sys.stderr)
     print(json.dumps({"prepared_export": str(args.output_dir.resolve()), "manifest": manifest}, indent=2))
 
 
