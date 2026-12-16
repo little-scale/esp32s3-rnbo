@@ -18,6 +18,7 @@ class Player:
         self.paused=True;self.volume=50;self.main=None;self.commands=[];self.data=bytearray()
         self.bad_offset=False;self.bad_commit=False;self.runtime_fault=False;self.physical_version=None;self.midi_version=None
         self.previous_overruns=0;self.loaded_overruns=0
+        self.restart_version=None
     def response(self, command):
         self.commands.append(command)
         if command=='player-info':
@@ -30,6 +31,7 @@ class Player:
             reply['render_deadline_overruns']=self.loaded_overruns if self.generation else self.previous_overruns
             if self.physical_version is not None:reply['physical_inputs_version']=self.physical_version
             if self.midi_version is not None:reply['midi_input_version']=self.midi_version
+            if self.restart_version is not None:reply['patch_restart_version']=self.restart_version
             if self.touchscreen_version is not None:reply['touchscreen_inputs_version']=self.touchscreen_version
             if self.board=='Home Assistant Voice PE':
                 reply.update(profile=f'voice-pe-{self.rate}-256-v1',output_rate=self.rate,
@@ -53,6 +55,11 @@ class Player:
             reply=dict(upload='committed',generation=self.generation,role=1,package_sha256='c'*64 if self.bad_commit else self.expected)
         elif command=='player-pause':self.paused=True;reply={'paused':True}
         elif command=='player-resume':self.paused=False;reply={'paused':False}
+        elif command.startswith('player-restart '):
+            _,generation,package=command.split();assert int(generation)==self.generation and package==self.main['package_sha256']
+            self.generation+=1;self.paused=False;self.main['sample_position']=0
+            for p in self.main['parameters']:p.update(actual=p['initial'],normalized=p['initial'])
+            reply=dict(restarted=True,generation=self.generation,package_sha256=package)
         elif command.startswith('player-volume '):self.volume=int(command.split()[1]);reply={'volume':self.volume}
         elif command.startswith('player-param '):
             _,role,generation,index,value=command.split();assert role=='1' and int(generation)==self.generation
@@ -74,6 +81,20 @@ class PlayerTests(unittest.TestCase):
     def upload(self):
         with patch.object(d,'parse_package',return_value=self.package):
             return self.bridge.upload_package(self.path,'/dev/test-esp',lambda text:None,expected_sha256=self.package['package_sha256'])
+    def test_restart_resets_saved_patch_and_retains_live_volume_over_usb(self):
+        self.upload();self.player.restart_version=1;self.player.volume=3;self.player.paused=True
+        self.player.main['parameters'][0].update(actual=.9,normalized=.9)
+        result=self.bridge.control({'action':'restart'})
+        self.assertEqual(result['device']['generation'],2);self.assertEqual(result['device']['volume'],3)
+        self.assertFalse(result['device']['paused']);self.assertEqual(result['parameters'][0]['actual'],.5)
+        self.assertTrue(result['control']['confirmed'])
+        self.assertEqual(len([c for c in self.player.commands if c.startswith('player-restart ')]),1)
+
+    def test_old_player_cannot_receive_restart_command(self):
+        self.upload()
+        from host.studio.network import DeviceError
+        with self.assertRaisesRegex(DeviceError,'updated player'):self.bridge.control({'action':'restart'})
+        self.assertFalse(any(c.startswith('player-restart ') for c in self.player.commands))
     def test_xiao_native16_rejects_wrong_rate_then_loads_matching_package(self):
         self.player.rate=16000
         with self.assertRaisesRegex(d.DeviceError,'rates differ'):self.upload()

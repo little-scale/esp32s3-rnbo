@@ -111,8 +111,8 @@
         <p id="wifi-unpair-status" class="hint" role="status"></p>
       </details>
       <details id="network-nodes" class="network-nodes">
-        <summary>Network nodes · set all volumes</summary>
-        <p class="hint">Find RNBO players on this network and set their master volume in one action. Paused nodes stay paused. Pair each node over USB once before controlling it.</p>
+        <summary>Network nodes · volume &amp; restart</summary>
+        <p class="hint">Find RNBO players on this network to set volumes or restart their saved patches. Volume changes keep paused nodes paused; restart starts playback. Pair each node over USB once before controlling it.</p>
         <label for="nodes-subnet">Network subnet</label>
         <input id="nodes-subnet" type="text" list="nodes-subnets" maxlength="32" autocomplete="off" spellcheck="false" placeholder="192.168.1.0/24">
         <datalist id="nodes-subnets"></datalist>
@@ -121,6 +121,8 @@
         <ul id="nodes-list" class="nodes-list" aria-label="Discovered network nodes"></ul>
         <label for="nodes-volume">Master volume for all ready nodes (%)</label>
         <div class="connect-row"><input id="nodes-volume" type="number" min="0" max="100" step="1" value="0"><button id="nodes-apply" class="secondary" type="button" disabled>Set all volumes</button></div>
+        <button id="nodes-restart" class="quiet wide" type="button" disabled>Restart all patches</button>
+        <p class="hint">Restart reloads each ready node’s saved patch, resets its parameters and delay/state, and starts playback at its current volume. Requires an updated player. Nodes restart independently, not in sync.</p>
         <p class="hint">Applies only to the nodes in the latest scan. Values are confirmed per node; unavailable nodes are reported. Changes are not sample-synchronised.</p>
       </details>
       <section id="dual-panel" class="firmware-uploader" aria-labelledby="dual-title" hidden>
@@ -183,7 +185,8 @@
         <div class="subheading"><h3 id="controls-title">Live controls</h3><span id="runtime-name" class="small-label"></span></div>
         <div class="volume-heading"><label for="volume">Output volume</label><output id="volume-value" for="volume">50%</output></div>
         <input id="volume" type="range" min="0" max="100" step="1" value="50" disabled>
-        <div class="playback-controls"><button id="pause" class="quiet" type="button" aria-pressed="false" disabled>Pause audio</button></div>
+        <div class="playback-controls"><button id="pause" class="quiet" type="button" aria-pressed="false" disabled>Pause audio</button><button id="restart-patch" class="quiet" type="button" disabled>Restart patch</button></div>
+        <p id="restart-status" class="hint" role="status"></p>
         <div id="parameters" class="parameters"></div>
         <div id="physical-input-status" class="hint" role="status" hidden></div>
         <details class="advanced"><summary>MIDI input</summary><p id="midi-status" class="hint" role="status">Connect the updated player to configure MIDI.</p><label>Serial MIDI<select id="midi-mode" disabled><option value="off">Off</option><option value="uart">UART MIDI · D7 / GPIO44 · 31,250 baud</option></select></label><button id="midi-save" class="quiet" type="button" disabled>Save MIDI input</button><p class="hint">UART input needs a suitable 3.3 V MIDI receiver interface. Clock and transport messages reach MIDI-aware patches after recompilation. USB host uses a separate experimental player build.</p></details>

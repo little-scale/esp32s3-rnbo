@@ -1,0 +1,118 @@
+{
+  "date": "2026-12-16",
+  "capability": {
+    "patch_restart_version": 1
+  },
+  "command": "player-restart <generation> <package_sha256>",
+  "semantics": "Fresh saved Main instance, normal startup warmup/checks; resume playback at retained master volume; initial parameters and DSP state restored; no package transfer/rewrite",
+  "selected_connection_transports": [
+    "usb",
+    "wifi"
+  ],
+  "global_targeting": "Latest explicit authenticated scan, restart-capable saved Main nodes only; selected connection reused; no USB fallback",
+  "confirmation": [
+    "One generation advance",
+    "Same package SHA-256",
+    "Same master volume",
+    "Not paused or in maintenance"
+  ],
+  "automatic_write_retry": false,
+  "actual_firmware_transaction": "Portable actual player_restart.h with storage/audio doubles; stale/busy guards, fresh-state activation, read/hash/load/park failure retention and DMA-resume pause; UBSan passes",
+  "checks": {
+    "studio_python": 230,
+    "studio_browser": 67,
+    "firmware_host": 3
+  },
+  "firmware": [
+    {
+      "id": "xiao",
+      "board": "xiao",
+      "name": "XIAO ESP32-S3 \u00b7 44.1 kHz / 256",
+      "available": true,
+      "sha256": "c32f4c4f7aa2a55dc12c5d182a7f8058d4c4d0dfabfc345d1237f4802f12baef",
+      "firmware_elf_sha256": "adc757433a7d40735a75752fe07fe7faf834ec59e80fc440012543b26245bd01",
+      "sample_rate": 44100,
+      "block_frames": 256,
+      "built_at": "2026-12-16T07:40:26.111112+00:00",
+      "features": [
+        "USB",
+        "Wi-Fi",
+        "OSC params",
+        "Web controls"
+      ],
+      "zip_bytes": 657747
+    },
+    {
+      "id": "amoled",
+      "board": "amoled",
+      "name": "Waveshare AMOLED 1.8 V2 \u00b7 44.1 kHz / 256",
+      "available": true,
+      "sha256": "c8cac1d9ac46347ec4f5951c0676ba76e6af18109220da9567a4015e150e2dc6",
+      "firmware_elf_sha256": "3331ad662d4a755ebbab6dd8661a1e0f1d4c4c7892b698780fcea88a300eb263",
+      "sample_rate": 44100,
+      "block_frames": 256,
+      "built_at": "2026-12-16T07:40:38.122597+00:00",
+      "features": [
+        "USB",
+        "Wi-Fi",
+        "Patch-area touch",
+        "OSC params",
+        "Web controls"
+      ],
+      "zip_bytes": 882265
+    },
+    {
+      "id": "xiao-16000",
+      "board": "xiao",
+      "name": "XIAO ESP32-S3 \u00b7 16 kHz / 256",
+      "available": true,
+      "sha256": "3571f05b268204fce6ce3ff01406490b4abd82d14e5781636904eeae90128175",
+      "firmware_elf_sha256": "5cd1539deeeb4ff7d3aa80f090c6e959bf27a2e68e71a9096e06be90f65e3df9",
+      "sample_rate": 16000,
+      "block_frames": 256,
+      "built_at": "2026-12-16T07:40:47.391814+00:00",
+      "features": [
+        "USB",
+        "Wi-Fi",
+        "OSC params",
+        "Web controls"
+      ],
+      "zip_bytes": 657916
+    },
+    {
+      "id": "amoled-16000",
+      "board": "amoled",
+      "name": "Waveshare AMOLED 1.8 V2 \u00b7 16 kHz / 256",
+      "available": true,
+      "sha256": "346046c8867a627517ab9750215ef205b9ac4c332cf7776f330b0e2d7b31cf34",
+      "firmware_elf_sha256": "0ac08c78510cb7eb853b2eacd0f0368f1cfff8afef1943dfdd29594d3fa58f27",
+      "sample_rate": 16000,
+      "block_frames": 256,
+      "built_at": "2026-12-16T07:40:58.437957+00:00",
+      "features": [
+        "USB",
+        "Wi-Fi",
+        "Patch-area touch",
+        "OSC params",
+        "Web controls"
+      ],
+      "zip_bytes": 882412
+    }
+  ],
+  "hardware_flashed": false,
+  "live_nodes_restarted": false,
+  "hardware_qualified": false,
+  "hardware_followup": [
+    "Install the matching player on a test board",
+    "Change parameters, pause, then restart: verify authored defaults, loadbang and audio return at retained volume",
+    "Test a delay tail clears and independent unseeded startup choices",
+    "Test repeated restarts and inspect memory/CPU/driver counters",
+    "Test USB and Wi-Fi selected restart, then a small multi-node batch; check partial failures and mixed old firmware"
+  ],
+  "timing": "Independent node restarts; no shared clock or sample-accurate network synchronisation claim",
+  "running_studio_verified": {
+    "both_controls_served": true,
+    "four_firmware_choices_available": true,
+    "invalid_scan_token_rejected_without_node_access": true
+  }
+}

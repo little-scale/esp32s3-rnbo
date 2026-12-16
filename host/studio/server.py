@@ -283,17 +283,18 @@ class Studio:
             return None
         if not bridge.matches_pairing(record, identity['ip']):
             return None
-        return dict(identity, info=bridge.node_info, volume=bridge.node_volume)
+        return dict(identity, info=bridge.node_info, volume=bridge.node_volume,restart=bridge.node_restart)
 
-    def control_nodes(self, data, *, scan=False):
-        if set(data) != ({'subnet'} if scan else {'scan', 'value'}):
+    def control_nodes(self, data, *, scan=False, restart=False):
+        if set(data) != ({'subnet'} if scan else {'scan'} if restart else {'scan', 'value'}):
             raise ValueError('Choose a subnet to scan, or the discovered nodes and a volume')
         with self.lock:
             if self.stopping.is_set() or not self.worker.acquire(blocking=False):
                 raise ValueError('Wait for the current Studio operation before controlling network nodes')
         try:
             active = self._active_node()
-            return self.nodes.scan(data['subnet'], active) if scan else self.nodes.volume(data['scan'], data['value'], active)
+            return (self.nodes.scan(data['subnet'], active) if scan else self.nodes.restart(data['scan'],active)
+                    if restart else self.nodes.volume(data['scan'], data['value'], active))
         finally:
             self.worker.release()
 
@@ -1089,6 +1090,7 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == '/api/wifi/connect': self.send(200, studio.connect_wifi(data))
             elif self.path == '/api/nodes/scan': self.send(200, studio.control_nodes(data, scan=True))
             elif self.path == '/api/nodes/volume': self.send(200, studio.control_nodes(data))
+            elif self.path == '/api/nodes/restart': self.send(200, studio.control_nodes(data,restart=True))
             elif self.path == '/api/nodes/volume-one': self.send(200, studio.control_node_volume(data))
             elif self.path == '/api/install-wifi/save': self.send(200, studio.save_install_wifi(data))
             elif self.path == '/api/install-wifi/forget': self.send(200, studio.save_install_wifi(data, forget=True))

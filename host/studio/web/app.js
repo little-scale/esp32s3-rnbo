@@ -265,6 +265,9 @@
     $('nodes-subnet').disabled = working;
     $('nodes-volume').disabled = working;
     $('nodes-apply').disabled = working || !state.csrf || !state.reachable || !state.nodes?.scan || !state.nodes.controllable || !validVolume;
+    $('nodes-restart').disabled = working || !state.csrf || !state.reachable || !state.nodes?.scan || !state.nodes.restartable;
+    $('nodes-restart').textContent = state.operation === 'nodes-restart' ? 'Restarting patches…'
+      : state.nodes?.restartable ? `Restart ${state.nodes.restartable} ${state.nodes.restartable === 1 ? 'patch' : 'patches'}` : 'Restart all patches';
     $('nodes-scan').textContent = state.operation === 'nodes-scan' ? 'Finding nodes…' : 'Find network nodes';
     $('nodes-apply').textContent = state.operation === 'nodes-volume' ? 'Setting volumes…'
       : state.nodes?.controllable && validVolume ? `Set ${state.nodes.controllable} ${state.nodes.controllable === 1 ? 'node' : 'nodes'} to ${nodeValue}%` : 'Set all volumes';
@@ -281,6 +284,10 @@
       && selectedConnected && !working && !serialMissing && !state.device.maintenance;
     $('volume').disabled = !live;
     $('pause').disabled = !live;
+    $('restart-patch').disabled = !live || state.device?.patch_restart_version !== 1 || !state.device?.main;
+    $('restart-patch').textContent = state.operation === 'restart' ? 'Restarting patch…' : 'Restart patch';
+    if (live && state.device?.main && state.device?.patch_restart_version !== 1)
+      $('restart-status').textContent = 'Update this player’s firmware to enable patch restart.';
     $('pause').textContent = state.device && (state.device.paused ?? state.device.panic) === true ? 'Resume audio' : 'Pause audio';
     $('pause').setAttribute('aria-pressed', String(Boolean(state.device && (state.device.paused ?? state.device.panic) === true)));
     for (const input of $('parameters').querySelectorAll('input')) input.disabled = !live;
@@ -1404,7 +1411,8 @@
       const title = document.createElement('strong'); title.textContent = node.label;
       const address = document.createElement('code'); address.textContent = `${node.id} · ${node.ip}`;
       const status = document.createElement('span');
-      status.textContent = `${node.status}${finite(node.volume) ? ' · ' + node.volume + '%' : ''}`;
+      status.textContent = `${node.status}${finite(node.volume) ? ' · ' + node.volume + '%' : ''}`
+        + (node.controllable && node.restartable === false ? ' · restart unavailable (updated player and saved patch required)' : '');
       item.append(title, address, status); $('nodes-list').append(item);
     }
     updateButtons();
@@ -1457,6 +1465,32 @@
   $('volume').addEventListener('input', () => {
     $('volume-value').textContent = `${$('volume').value}%`;
     scheduleControl({action: 'volume', value: Number($('volume').value)}, 'volume');
+  });
+  $('nodes-restart').addEventListener('click', async () => {
+    if ($('nodes-restart').disabled) return;
+    const scan=state.nodes.scan;
+    state.operation='nodes-restart';cancelQueuedControls();updateButtons();
+    $('nodes-status').textContent='Restarting saved patches at their current volumes…';
+    try {
+      const result=await api('/api/nodes/restart',{scan});renderNodes(result);
+      $('nodes-status').textContent=`Restart confirmed on ${result.confirmed}/${result.attempted} nodes. ${result.skipped} unavailable, unsupported or unpaired nodes skipped.`
+        +(result.confirmed<result.attempted?' Unconfirmed nodes may have restarted; scan again before retrying.':'');
+    } catch(error) {
+      if(state.nodes)state.nodes.scan=null;
+      $('nodes-status').textContent=`${error.message} No restart was retried automatically; scan again before retrying.`;
+    } finally {state.operation=null;await refreshStatus();updateButtons();}
+  });
+  $('restart-patch').addEventListener('click', async () => {
+    if($('restart-patch').disabled)return;
+    const request=stampControl({action:'restart'});
+    state.operation='restart';cancelQueuedControls();updateButtons();
+    $('restart-status').textContent='Restarting the saved patch…';
+    try {
+      const response=await api('/api/control',request);renderDevice(response);
+      $('restart-status').textContent='Patch restarted and playing. Master volume retained.';
+    } catch(error) {
+      $('restart-status').textContent=`${error.message} The patch may have restarted; no command was retried.`;
+    } finally {state.operation=null;await refreshStatus();updateButtons();}
   });
   $('volume').addEventListener('change', () => flushControl({action: 'volume', value: Number($('volume').value)}, 'volume'));
   $('pause').addEventListener('click', () => enqueueControl({action: state.device && (state.device.paused ?? state.device.panic) === true ? 'resume' : 'pause'}));

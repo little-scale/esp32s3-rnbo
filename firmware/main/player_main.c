@@ -614,6 +614,8 @@ fail:
     error_reply(error,true);discard_incoming();
 }
 static void add_number(cJSON *o,const char *key,double value){cJSON_AddNumberToObject(o,key,value);}
+#include "player_restart.h"
+
 static void player_info(void)
 {
     player_stats stats={0};xQueuePeek(telemetry,&stats,0);
@@ -659,6 +661,7 @@ static void player_info(void)
 #endif
     add_number(o,"frames",stats.frames);add_number(o,"blocks",stats.blocks);add_number(o,"render_us",stats.render_us);add_number(o,"peak_us",stats.peak_us);
     add_number(o,"peak_reset_version",1);
+    add_number(o,"patch_restart_version",1);
     add_number(o,"average_render_us",stats.blocks?(double)stats.busy_us/(double)stats.blocks:0);
     add_number(o,"average_cpu_percent",stats.blocks?(double)stats.busy_us/(double)stats.blocks*RNBO_S3_SAMPLE_RATE/2560000.0:0);
     add_number(o,"output_peak_q15",stats.output_peak);cJSON_AddStringToObject(o,"output_meter_scope","final PCM after volume and saturation");
@@ -768,6 +771,14 @@ static void command(char *line)
     }
     if(!strcmp(line,"player-abort")){discard_incoming();reply_line("{\"upload\":\"aborted\"}");return;}
     if(!strcmp(line,"player-commit")){if(!incoming.bytes)error_reply("No incoming package",true);else commit_incoming();return;}
+    if(!strncmp(line,"player-restart ",15)){
+        unsigned expected;char hash[65],tail,error[256];
+        if(sscanf(line,"player-restart %u %64s %c",&expected,hash,&tail)!=2||!hash_string(hash)){
+            error_reply("Restart needs the current generation and package SHA-256",true);return;
+        }
+        if(!restart_saved_patch(expected,hash,error,sizeof error)){error_reply(error,true);return;}
+        reply_format("{\"restarted\":true,\"generation\":%u,\"package_sha256\":\"%s\"}\n",atomic_load(&generation),hash);return;
+    }
     if(!strcmp(line,"player-pause")){request_pause();reply_line("{\"paused\":true}");return;}
     if(!strcmp(line,"player-reset-peaks")){
         if(!atomic_load(&audio_ready)||atomic_load(&park_failed)){error_reply("Audio owner unavailable",true);return;}

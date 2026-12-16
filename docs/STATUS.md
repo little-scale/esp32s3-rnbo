@@ -1,5 +1,17 @@
 # Implementation status — native export migration
 
+**16 December 2026 — selected/global saved-patch restart:** Studio now offers
+**Restart patch** in Live controls and **Restart N patches** beside global
+network volume. Updated players reload their own saved Main, reset parameters
+and DSP state, rerun startup events and start playback at the retained master
+volume. Generation/package checks protect the target; partial results are
+reported and uncertain writes are never retried automatically. Older firmware
+is skipped/disabled with an update message. All four XIAO/AMOLED 44.1/16 kHz
+builds pass; 230 Python Studio, 67 browser and three firmware-host checks pass.
+The actual transaction is exercised under UBSan. Physical restart qualification
+is pending; no live nodes were restarted. See [restart](patch-restart.md) and
+[evidence](../evidence/patch-restart.json).
+
 **16 December 2026 — advisory RNBO runtime baseline:** The recommended minimum
 is 1.4.4. Below-minimum and unreviewed versions warn and attempt compilation;
 the version number alone no longer rejects a native export. Native integer

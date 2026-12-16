@@ -296,13 +296,13 @@ class AuthenticatedSocketStream:
                 parts = command.split(' ', 2)
                 name = parts[0]
                 request = name if name in ('player-info','player-begin','player-data','player-commit',
-                    'player-abort','player-pause','player-resume','player-param','player-volume') else 'a player reply'
+                    'player-abort','player-pause','player-resume','player-param','player-volume','player-restart') else 'a player reply'
                 if name == 'player-data' and len(parts) > 1:
                     offset = parts[1]
                     if len(offset) <= 10 and offset.isdecimal():
                         request += ' at byte offset ' + offset
                 sequence = self._seq + 1
-                timeout = 60 if command == 'player-commit' else 3
+                timeout = 60 if command == 'player-commit' or command.startswith('player-restart ') else 3
                 deadline = self._clock() + timeout
                 self._send(dict(seq=sequence, command=command,
                     mac=self._mac(f'REQUEST {self._context} {sequence} {command}')), timeout)
@@ -431,6 +431,13 @@ class NetworkBridge(DeviceBridge):
         with self._exclusive():
             return set_volume(lambda command: self._exchange((command,), None)[0], value, firmware,
                               clock=self._clock, sleep=self._sleep)
+
+    def node_restart(self,firmware):
+        from host.studio.nodes import restart_patch
+        with self._exclusive():
+            return restart_patch(lambda command:self._exchange((command,),None,
+                timeout=60 if command.startswith('player-restart ') else 3)[0],firmware,
+                clock=self._clock,sleep=self._sleep)
 
     def flash(self, *args, **kwargs):
         raise DeviceError('Player firmware installation requires USB; Wi-Fi only loads patch packages')

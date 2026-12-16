@@ -59,6 +59,38 @@ class ClientTests(unittest.TestCase):
         self.assertFalse(any('resume' in c or 'begin' in c for c in self.peer.player.commands))
         client.close();self.assertTrue(self.peer.closed)
 
+    def test_signed_restart_preserves_volume_and_explicitly_starts_playback(self):
+        client=self.client();self.peer.player.restart_version=1;self.peer.player.volume=3
+        self.peer.player.main={'package_sha256':'b'*64,'parameters':[]};self.peer.player.generation=7
+        result=client.restart('a'*64)
+        self.assertTrue(result['confirmed']);self.assertEqual(result['generation'],8)
+        self.assertEqual(result['volume'],3);self.assertFalse(self.peer.player.paused)
+        self.assertEqual(self.peer.player.commands.count('player-restart 7 '+'b'*64),1)
+        self.assertFalse(any('begin' in c or 'commit' in c for c in self.peer.player.commands))
+        client.close()
+
+    def test_lost_restart_reply_is_not_retried(self):
+        client=self.client();self.peer.player.restart_version=1
+        self.peer.player.main={'package_sha256':'b'*64,'parameters':[]};self.peer.player.generation=7
+        self.peer.timeout_command='player-restart 7 '+'b'*64
+        with self.assertRaises(n.net.DeviceError):client.restart('a'*64)
+        self.assertEqual(self.peer.player.generation,8)
+        self.assertEqual(self.peer.player.commands.count(self.peer.timeout_command),1)
+
+    def test_restart_rejects_old_capability_and_bad_ack_or_readback(self):
+        base=info(patch_restart_version=1,main={'package_sha256':'b'*64})
+        for cap in (None,True,0,2):
+            request=Mock(return_value=dict(base,patch_restart_version=cap))
+            with self.assertRaises(n.net.DeviceError):n.restart_patch(request,'a'*64)
+            self.assertEqual(request.call_count,1)
+        ack=dict(restarted=True,generation=2,package_sha256='b'*64)
+        for response in (dict(ack,generation=3),dict(ack,restarted=False)):
+            request=Mock(side_effect=[base,response])
+            with self.assertRaises(n.net.DeviceError):n.restart_patch(request,'a'*64)
+            self.assertEqual(request.call_count,2)
+        request=Mock(side_effect=[base,ack,dict(base,generation=2,paused=False,volume=99)])
+        with self.assertRaises(n.net.DeviceError):n.restart_patch(request,'a'*64)
+
     def test_lost_ack_is_not_retried_and_cannot_claim_confirmation(self):
         client=self.client();self.peer.timeout_command='player-volume 13'
         with self.assertRaises(n.net.DeviceError):client.volume(13,'a'*64)
@@ -158,11 +190,15 @@ class BatchTests(unittest.TestCase):
         self.second=dict(RECORD,id='001122334466',ip='192.168.1.2',label='Other player')
         self.store.put(self.first);self.store.put(self.second)
         self.found={self.first['ip']:self.first['id'],self.second['ip']:self.second['id'],'192.168.1.3':'001122334477'}
-        self.clients=[];self.fail=set();self.clock=0
+        self.clients=[];self.fail=set();self.clock=0;self.restartable={self.first['id'],self.second['id']}
         outer=self
         class Client:
             def __init__(self,record):self.record=record;self.closed=False;self.commands=[];outer.clients.append(self)
-            def info(self):return info()
+            def info(self):return info(patch_restart_version=1 if self.record['id'] in outer.restartable else 0,main={'package_sha256':'b'*64})
+            def restart(self,firmware):
+                self.commands.append(('restart',firmware))
+                if self.record['id'] in outer.fail:raise n.net.DeviceError('reply lost')
+                return dict(confirmed=True,volume=50,generation=2,package_sha256='b'*64)
             def volume(self,value,firmware):
                 self.commands.append((value,firmware))
                 if self.record['id'] in outer.fail:raise n.net.DeviceError('private diagnostic '+self.record['keyhex'])
@@ -172,6 +208,26 @@ class BatchTests(unittest.TestCase):
         self.fleet=n.NetworkNodes(self.store,discover=self.discovery,client=Client,clock=lambda:self.clock)
 
     def scan(self,active=None):return self.fleet.scan('192.168.1.0/29',active)
+
+    def test_global_restart_only_targets_capable_nodes_and_reports_partial_failure(self):
+        self.restartable.remove(self.second['id'])
+        review=self.scan();self.assertEqual(review['restartable'],1)
+        response=self.fleet.restart(review['scan'])
+        self.assertEqual((response['confirmed'],response['attempted'],response['skipped']),(1,1,2))
+        self.assertEqual(sum(c.commands.count(('restart','a'*64)) for c in self.clients),1)
+        with self.assertRaises(ValueError):self.fleet.restart(review['scan'])
+        self.restartable.add(self.second['id']);self.fail.add(self.second['id'])
+        review=self.scan();response=self.fleet.restart(review['scan'])
+        self.assertEqual((response['confirmed'],response['attempted']),(1,2));self.assertIsNone(response['scan'])
+        self.assertTrue(all(c.closed for c in self.clients))
+
+    def test_global_restart_reuses_selected_network_connection(self):
+        result=dict(confirmed=True,volume=7,generation=2,package_sha256='b'*64)
+        active=dict(id=self.first['id'],ip=self.first['ip'],
+            info=Mock(return_value=info(patch_restart_version=1,main={'package_sha256':'b'*64})),restart=Mock(return_value=result))
+        review=self.scan(active);response=self.fleet.restart(review['scan'],active)
+        active['restart'].assert_called_once_with('a'*64)
+        self.assertEqual(response['confirmed'],2)
 
     def test_scan_is_read_only_and_only_paired_nodes_can_be_changed(self):
         review=self.scan();self.assertEqual(review['controllable'],2)
@@ -251,6 +307,13 @@ class ServerTests(unittest.TestCase):
         self.studio.nodes.volume_one.side_effect=ValueError('offline')
         with self.assertRaises(ValueError):self.studio.control_node_volume(dict(id=RECORD['id'],value=25))
         self.assertFalse(self.studio.worker.locked());self.assertEqual(self.bridge.calls,[])
+
+    def test_global_restart_uses_pinned_batch_and_releases_worker(self):
+        self.studio.nodes.restart.return_value={'confirmed':2}
+        self.assertEqual(self.studio.control_nodes({'scan':'review'},restart=True),{'confirmed':2})
+        self.studio.nodes.restart.assert_called_once_with('review',None)
+        self.assertFalse(self.studio.worker.locked());self.assertEqual(self.bridge.calls,[])
+        with self.assertRaises(ValueError):self.studio.control_nodes({'scan':'review','value':99},restart=True)
 
     def test_busy_unknown_fields_and_exceptions_release_operation(self):
         self.studio.worker.acquire()

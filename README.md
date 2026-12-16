@@ -31,6 +31,10 @@ board and write verification always run. Normal patch-package uploads remain sep
 Studio also supports [network-node volume control](docs/network-nodes.md):
 find paired RNBO players on a subnet and set all their master volumes in one
 action, with per-node confirmation and no firmware update.
+The adjacent [patch restart](docs/patch-restart.md) control reloads each node's
+own saved patch at its current volume. Single-player restart is also available
+under Live controls. Restart requires the updated player firmware; all four
+XIAO/AMOLED 44.1/16 kHz builds are available, with hardware qualification pending.
 
 Both boards share the same module ABI and player code: **Seeed XIAO ESP32-S3**
 with stereo I²S, and **Waveshare ESP32-S3 Touch AMOLED 1.8 V2** with its display,

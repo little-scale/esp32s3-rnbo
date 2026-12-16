@@ -1,6 +1,12 @@
-# Network nodes: set all master volumes
+# Network nodes: master volume and patch restart
 
-Open **Network nodes · set all volumes** in Studio's Instrument column.
+Open **Network nodes · volume & restart** in Studio's Instrument column.
+
+**Restart N patches** next to global volume reloads each capable node's own
+saved patch from its initial state and starts playback at its current master
+volume. It requires an updated player and a saved Main patch. Results are
+confirmed per node; unavailable/unsupported nodes are skipped. See the
+[restart guide](patch-restart.md) for behavior, firmware installation and limits.
 
 1. Choose the network subnet. Studio suggests `/24` ranges from this computer's
    local IPv4 interfaces and saved player addresses. The computer and players
@@ -46,9 +52,11 @@ The existing firmware's signed volume command and readback are reused.
 All discovery runs on the computer, only when requested. It reads the existing
 TCP 8789 greeting, then authenticates saved pairings and requests `player-info`.
 It uses up to 16 parallel greeting probes and eight parallel authenticated
-checks/volume operations, with bounded timeouts. There is no continuous network
-scan, new firmware task, DSP change, mDNS dependency or additional firmware RAM.
-The player handles its existing authenticated status and volume commands.
+checks/control operations, with bounded timeouts. There is no continuous network
+scan, new firmware task or mDNS dependency. Volume uses existing authenticated
+commands. Explicit restart requires the updated player and performs a normal
+candidate load outside the audio callback; see its preparation-memory limits
+in the [restart guide](patch-restart.md).
 
 Discovery refreshes a saved address only after successful authentication.
 Mutations pin the discovered board ID, address, pairing key and firmware identity.
@@ -68,6 +76,10 @@ The HTTP interface uses the usual localhost/Origin/CSRF rules:
   one explicit node, using only its saved pairing/address; no subnet scan or
   connection switch. Returns `id`, `ip`, `volume` and `confirmed:true` after
   signed readback. Paused state and patch generation must remain unchanged.
+- `POST /api/nodes/restart` with `{"scan":"<latest batch identity>"}`:
+  restart the capable saved-patch nodes in that immutable target set; retain
+  volumes, start playback, report per-node results and never retry uncertain
+  writes. Unsupported/unavailable nodes are skipped.
 
 Simulated network tests cover signed framing, current-session reuse, readback,
 unpaired/offline nodes, changed credentials/firmware, duplicate IDs and lost

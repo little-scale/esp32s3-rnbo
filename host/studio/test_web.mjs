@@ -103,7 +103,7 @@ async function openStudio({parameters = [], environment = {}, paired = [], linke
     firmwareOptions:['xiao','amoled'].map((board,i)=>({id:board,board,available:true,sha256:(i?'b':'a').repeat(64),firmware_elf_sha256:(i?'d':'c').repeat(64),built_at:'2026-11-07T00:00:00Z'})),
     wifi:{supported:false,configured:false,connected:false,paired:false,device_id:'001122334455'},
     paired, wifiSetupHandler:null, wifiConnectError:null, networks:[], wifiScanHandler:null,
-    nodeScanHandler:null, nodeVolumeHandler:null,
+    nodeScanHandler:null, nodeVolumeHandler:null, nodeRestartHandler:null,
     installWifi,installWifiSaveHandler:null,installWifiResult:null,
     devices,
     result: {kind: 'package', title: 'Test patch', package_bytes: 12345, parameters: [], sample_rate: 44100, block_frames: 256},
@@ -155,6 +155,7 @@ async function openStudio({parameters = [], environment = {}, paired = [], linke
         {id:'001122334477',ip:'192.168.1.4',label:'Unpaired',status:'Pair over USB first',controllable:false,found:true,volume:null}]};
     else if (path === '/api/nodes/volume') data=backend.nodeVolumeHandler ? await backend.nodeVolumeHandler(body) : {
       scan:'next-review',controllable:2,confirmed:2,attempted:2,skipped:1,nodes:[]};
+    else if (path === '/api/nodes/restart') data=await backend.nodeRestartHandler(body);
     else if (path === '/api/wifi/scan') data=backend.wifiScanHandler ? await backend.wifiScanHandler(body) : {networks:backend.networks};
     else if (path === '/api/wifi/setup') {
       if (backend.wifiSetupHandler) data = await backend.wifiSetupHandler(body);
@@ -1287,4 +1288,35 @@ test('Wi-Fi setup failure is shown as a successful firmware install needing setu
   await app.get('flash-firmware').fire('click');
   assert.match(app.get('firmware-status').textContent,/Reflashing is not needed/);
   assert.equal(app.calls.filter(c=>c.path==='/api/firmware/upload').length,1);
+});
+
+test('global restart is explicit, capability-gated and reports partial failures',async()=>{
+  const app=await openStudio();app.get('nodes-subnet').value='192.168.1.0/24';
+  app.backend.nodeScanHandler=()=>({scan:'restart-review',controllable:2,restartable:1,nodes:[]});
+  await app.get('nodes-subnet').fire('input');await app.get('nodes-scan').fire('click');
+  assert.equal(app.calls.some(c=>c.path==='/api/nodes/restart'),false);
+  assert.equal(app.get('nodes-restart').disabled,false);
+  app.get('nodes-volume').value='';await app.get('nodes-volume').fire('input');
+  assert.equal(app.get('nodes-restart').disabled,false,'restart needs no volume input');
+  app.backend.nodeRestartHandler=()=>({scan:null,controllable:0,restartable:0,confirmed:0,attempted:1,skipped:1,nodes:[]});
+  await app.get('nodes-restart').fire('click');
+  assert.deepEqual(app.calls.find(c=>c.path==='/api/nodes/restart').body,{scan:'restart-review'});
+  assert.match(app.get('nodes-status').textContent,/0\/1/);assert.match(app.get('nodes-status').textContent,/may have restarted/);
+  assert.equal(app.get('nodes-restart').disabled,true);
+  assert.equal(app.calls.filter(c=>c.path==='/api/nodes/restart').length,1);
+});
+
+test('selected patch restart is capability-gated and retains target and volume',async()=>{
+  const app=await openStudio();await app.get('connect').fire('click');
+  assert.equal(app.get('restart-patch').disabled,true);
+  Object.assign(app.backend.device,{patch_restart_version:1,main:{name:'Saved patch'},volume:3,paused:true});
+  await app.runInterval(1800);assert.equal(app.get('restart-patch').disabled,false);
+  app.backend.controlHandler=body=>{
+    assert.equal(body.action,'restart');app.backend.device.generation++;app.backend.device.paused=false;return app.snapshot();
+  };
+  await app.get('restart-patch').fire('click');
+  const command=app.calls.find(c=>c.path==='/api/control').body;
+  assert.deepEqual(command,{action:'restart',target:{device_id:'001122334455',transport:'usb'}});
+  assert.equal(app.backend.device.volume,3);assert.match(app.get('restart-status').textContent,/restarted and playing/);
+  assert.equal(app.calls.some(c=>c.path==='/api/upload'),false);
 });

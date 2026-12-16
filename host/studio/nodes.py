@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: MIT
-"""On-demand LAN discovery and authenticated master volume; no firmware changes.
+"""On-demand LAN discovery and authenticated volume/patch restart.
 
 Discovery reads greetings only. A saved pairing and a fresh authenticated
 player-info precede every volume command. Neither discovery nor volume changes
-open USB, load patches, resume audio, or retry an uncertain write.
+open USB, load patches, resume audio, or retry an uncertain write. Explicit
+restart uses the updated player's saved-patch command and starts playback.
 """
 from concurrent.futures import ThreadPoolExecutor
 import ipaddress
@@ -126,6 +127,37 @@ def set_volume(request, value, firmware, *, clock=time.monotonic, sleep=time.sle
         sleep(.03)
 
 
+def can_restart(info):
+    image=info.get('main')
+    return (type(info.get('patch_restart_version')) is int and info['patch_restart_version']==1
+            and type(image) is dict and type(image.get('package_sha256')) is str
+            and net.HEX64.fullmatch(image['package_sha256']) is not None and not info['maintenance'])
+
+
+def restart_patch(request, firmware, *, clock=time.monotonic, sleep=time.sleep):
+    """One explicit restart; readback may poll, the state-changing write never retries."""
+    before=checked_info(request('player-info'))
+    if before['firmware_elf_sha256']!=firmware:raise net.DeviceError('Firmware changed; refresh before restarting')
+    if not can_restart(before):
+        raise net.DeviceError('Restart needs an updated player with a saved Main patch; finish any current operation first')
+    package=before['main']['package_sha256'];generation=(before['generation']+1)&0xffffffff
+    reply=request('player-restart '+str(before['generation'])+' '+package)
+    if (reply.get('restarted') is not True or type(reply.get('generation')) is not int
+            or reply['generation']!=generation or reply.get('package_sha256')!=package):
+        raise net.DeviceError('Patch restart was not acknowledged; it may have restarted. No command was retried')
+    deadline=clock()+5
+    while True:
+        after=checked_info(request('player-info'))
+        image=after.get('main')
+        if (after['firmware_elf_sha256']!=firmware or after['generation']!=generation
+                or type(image) is not dict or image.get('package_sha256')!=package or after['volume']!=before['volume']):
+            raise net.DeviceError('Node state changed during restart; check it before retrying')
+        if not after['maintenance'] and not after['paused']:
+            return dict(confirmed=True,generation=generation,package_sha256=package,volume=after['volume'])
+        if clock()>=deadline:raise net.DeviceError('Restart playback was not confirmed; no command was retried')
+        sleep(.03)
+
+
 class NodeClient:
     def __init__(self, record):
         self.stream = net.AuthenticatedSocketStream(record)
@@ -140,6 +172,9 @@ class NodeClient:
     def volume(self, value, firmware):
         return set_volume(self.request, value, firmware)
 
+    def restart(self, firmware):
+        return restart_patch(self.request,firmware)
+
     def close(self):
         self.stream.close()
 
@@ -153,7 +188,8 @@ class NetworkNodes:
         token = secrets.token_hex(24)
         self.review = dict(token=token, created=self.clock(), targets=targets, nodes=nodes, subnet=network)
         return dict(scan=token, subnet=network, nodes=nodes,
-                    controllable=sum(node.get('controllable') is True for node in nodes))
+                    controllable=sum(node.get('controllable') is True for node in nodes),
+                    restartable=sum(node.get('restartable') is True for node in nodes))
 
     def volume_one(self, identity, value, active=None):
         """Explicit paired target; no subnet scan, USB fallback or session switch."""
@@ -220,6 +256,7 @@ class NetworkNodes:
                     client = self.client(dict(record, ip=address))
                     info = client.info()
                 node.update(volume=info['volume'], board=info.get('board', ''),
+                            restartable=can_restart(info),
                             controllable=not info['maintenance'], status='Ready' if not info['maintenance'] else 'Changing patches')
                 self.pairings.update_ip(identity, address)
                 return node, dict(record=dict(record, ip=address), firmware=info['firmware_elf_sha256']) if node['controllable'] else None
@@ -242,15 +279,23 @@ class NetworkNodes:
         targets = {node['id']: target for node, target in checked if target}
         return self._publish(nodes, targets, str(network))
 
-    def volume(self, token, value, active=None):
-        if type(value) is not int or not 0 <= value <= 100:
+    def restart(self, token, active=None):
+        return self.volume(token,None,active,restart=True)
+
+    def volume(self, token, value, active=None, *, restart=False):
+        if not restart and (type(value) is not int or not 0 <= value <= 100):
             raise ValueError('Volume must be a whole percentage from 0 to 100')
         review = self.review
         if (type(token) is not str or not review or token != review['token']
                 or self.clock() - review['created'] > 300):
-            raise ValueError('Scan the network again before setting node volumes')
+            raise ValueError('Scan the network again before controlling nodes')
         if not review['targets']:
             raise ValueError('No reachable paired nodes were found')
+        targets=review['targets']
+        if restart:
+            ready={node['id'] for node in review['nodes'] if node.get('restartable') is True}
+            targets={identity:target for identity,target in targets.items() if identity in ready}
+            if not targets:raise ValueError('No restart-capable nodes with saved patches were found; update the players first')
         self.review = None  # Consume before mutations: a repeated HTTP request cannot replay them.
 
         def apply(item):
@@ -261,26 +306,26 @@ class NetworkNodes:
                 if record['keyhex'] != target['record']['keyhex'] or record['ip'] != target['record']['ip']:
                     raise net.DeviceError('Pairing or address changed since discovery')
                 if active and active['id'] == identity and active['ip'] == record['ip']:
-                    volume = active['volume'](value, target['firmware'])
+                    result = active['restart'](target['firmware']) if restart else dict(volume=active['volume'](value, target['firmware']),confirmed=True)
                 else:
                     client = self.client(record)
-                    volume = client.volume(value, target['firmware'])
-                return dict(id=identity, ip=record['ip'], confirmed=True, volume=volume)
+                    result = client.restart(target['firmware']) if restart else dict(volume=client.volume(value, target['firmware']),confirmed=True)
+                return dict(result,id=identity, ip=record['ip'])
             except (OSError, ValueError, net.DeviceError):
                 return dict(id=identity, ip=target['record']['ip'], confirmed=False,
-                            error='Not confirmed; the volume may have changed. Scan again before retrying.')
+                            error='Not confirmed; the node may have changed. Scan again before retrying.')
             finally:
                 if client:
                     client.close()
 
         with ThreadPoolExecutor(max_workers=8) as pool:
-            results = list(pool.map(apply, review['targets'].items()))
+            results = list(pool.map(apply, targets.items()))
         by_id = {result['id']: result for result in results}
-        nodes = [dict(node, **({'volume': by_id[node['id']]['volume'], 'status': 'Volume confirmed'}
+        nodes = [dict(node, **({'volume': by_id[node['id']]['volume'], 'status': 'Patch restarted' if restart else 'Volume confirmed'}
                               if by_id[node['id']]['confirmed'] else {'status': 'Not confirmed — scan again', 'volume': None, 'controllable': False}))
                  if node['id'] in by_id else node for node in review['nodes']]
         confirmed = sum(result['confirmed'] for result in results)
         response = self._publish(nodes, review['targets'], review['subnet']) if confirmed == len(results) else dict(
             scan=None, subnet=review['subnet'], nodes=nodes, controllable=0)
-        return dict(response, results=results, requested_volume=value, confirmed=confirmed,
+        return dict(response, results=results, **({'restarted':confirmed} if restart else {'requested_volume':value}), confirmed=confirmed,
                     attempted=len(results), skipped=len(nodes)-len(results))

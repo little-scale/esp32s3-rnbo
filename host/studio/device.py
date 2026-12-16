@@ -616,8 +616,10 @@ class DeviceBridge:
         action = payload.get('action')
         keys = ({'action', 'role', 'generation', 'index', 'value'} if action == 'param'
                 else {'action', 'value'} if action == 'volume' else {'action'})
-        if set(payload) != keys or action not in ('pause', 'resume', 'volume', 'param'):
+        if set(payload) != keys or action not in ('pause', 'resume', 'volume', 'param', 'restart'):
             raise ValueError('Choose a supported player control')
+        if action=='restart':
+            return self.restart_patch()
         if action == 'volume' and (type(payload['value']) is not int or not 0 <= payload['value'] <= 100):
             raise ValueError('Volume must be an integer percentage')
         if action == 'param' and (payload['role'] != 'main'
@@ -660,6 +662,16 @@ class DeviceBridge:
                 if self._clock() >= deadline:
                     raise DeviceError('The player did not confirm its control state')
                 self._sleep(.03)
+
+    def restart_patch(self):
+        from host.studio.nodes import restart_patch
+        with self._exclusive():
+            before=self._player_status()
+            result=restart_patch(lambda command:self._exchange((command,),None,
+                timeout=60 if command.startswith('player-restart ') else 3)[0],before['firmware_elf_sha256'],
+                clock=self._clock,sleep=self._sleep)
+            snapshot=self._snapshot();snapshot['control']=dict(result,action='restart')
+            return snapshot
 
     def upload_package(self, path, port, log, *, expected_sha256=None):
         # Read and validate immutable bytes before any device operation. Native
